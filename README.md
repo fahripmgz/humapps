@@ -4,7 +4,8 @@ Aplikasi sederhana untuk mencatat dan melaporkan keluar-masuk dana lembaga (masj
 
 ## Fitur
 
-- **Dua pos dana**: operasional dan pembangunan, dengan saldo, pemasukan, dan pengeluaran yang terpisah.
+- **Dua pos dana tetap**: operasional dan pembangunan, dengan saldo, pemasukan, dan pengeluaran yang terpisah.
+- **Program & kegiatan**: pos dana tambahan untuk kegiatan khusus seperti santunan anak yatim, qurban, atau bantuan bencana. Setiap program punya target, periode, dan **rencana alokasi** (anggaran per pos pengeluaran) dengan realisasinya. Setelah kegiatan selesai, program **ditutup**: sisa dana dialihkan otomatis ke pos lain, transaksinya terkunci, dan laporannya tetap bisa dilihat publik.
 - **Banyak akun kas**: kas tunai dan beberapa rekening bank. Saldo terlihat per dana dan per akun.
 - **Pindah dana / setor**: setor tunai ke bank, tarik tunai, atau pinjam antar pos, dan semuanya tercatat.
 - **Foto bukti / nota**: foto atau PDF per transaksi. Foto diperkecil otomatis (maks. 1600 px).
@@ -13,6 +14,19 @@ Aplikasi sederhana untuk mencatat dan melaporkan keluar-masuk dana lembaga (masj
 - **Unduh PDF dan Excel** per bulan atau seluruh periode, plus **salin laporan untuk WhatsApp**.
 - **Progres dana pembangunan** dibanding target.
 - **Log aktivitas**: siapa mencatat, mengubah, menghapus, atau menyetujui.
+
+## Program & kegiatan
+
+1. Buka menu **Program**, lalu pilih **Buat program**. Contoh siap pakai tersedia (santunan anak yatim, qurban, bantuan bencana).
+2. Isi nama, target, periode, dan **rencana alokasi**, misalnya: uang santunan Rp 15 juta, bingkisan Rp 3 juta, konsumsi Rp 1,5 juta.
+3. Catat donasi masuk ke program itu, lalu catat pengeluaran dengan memilih **alokasinya**. Halaman program menampilkan anggaran dibanding realisasi tiap alokasi.
+4. Setelah kegiatan selesai, pilih **Tutup program** dan tentukan pos tujuan sisa dana, misalnya Operasional. Aplikasi membuat transaksi pindah dana per akun sampai saldo program menjadi Rp 0. Kalau saldo program di suatu akun minus, kekurangannya ditutup dari pos tujuan. Program yang sudah ditutup bisa dibuka kembali bila perlu koreksi.
+
+Program tidak bisa ditutup selama masih ada pengeluaran yang menunggu persetujuan ketua.
+
+## Pembaruan database
+
+Struktur database diperbarui **otomatis** saat aplikasi diakses setelah update (misalnya setelah `git pull` lalu `docker compose up -d --build`). Data lama tetap utuh. Tetap disarankan **mencadangkan database** sebelum memperbarui (lihat perintah backup di atas).
 
 ## Peran pengguna
 
@@ -139,6 +153,9 @@ Untuk frontend dan API di domain berbeda, set `VITE_API_URL` saat build (misalny
 | PUT | `/api/pengaturan` | bendahara |
 | GET/POST/PUT | `/api/pengguna`, `/api/pengguna/{id}` | bendahara |
 | POST/DELETE | `/api/persetujuan/{id}` | ketua |
+| POST | `/api/pos` (buat program + `alokasi[]`) | bendahara |
+| PUT/DELETE | `/api/pos/{kode}` (ubah / hapus program tanpa transaksi) | bendahara |
+| POST | `/api/pos/{kode}/tutup` (`tujuan`, `catatan`), `/api/pos/{kode}/buka` | bendahara |
 | GET | `/api/log` | bendahara, ketua |
 | POST | `/api/password` | login |
 

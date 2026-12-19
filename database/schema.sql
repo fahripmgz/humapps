@@ -23,17 +23,48 @@ CREATE TABLE IF NOT EXISTS akun (
   dibuat  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- pos: ops = operasional, bang = pembangunan
+-- Pos dana: 2 pos tetap (operasional, pembangunan) + program/kegiatan yang bisa ditutup
+CREATE TABLE IF NOT EXISTS pos (
+  kode          VARCHAR(30) PRIMARY KEY,
+  nama          VARCHAR(100) NOT NULL,
+  jenis         ENUM('tetap','kegiatan') NOT NULL DEFAULT 'kegiatan',
+  deskripsi     VARCHAR(500) NULL,
+  target        BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  mulai         DATE NULL,
+  selesai       DATE NULL,
+  warna         VARCHAR(7) NULL,
+  status        ENUM('aktif','ditutup') NOT NULL DEFAULT 'aktif',
+  ditutup_pada  DATETIME NULL,
+  ditutup_oleh  INT UNSIGNED NULL,
+  catatan_tutup VARCHAR(500) NULL,
+  urut          INT NOT NULL DEFAULT 0,
+  dibuat        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Rencana alokasi (anggaran) per pos/program
+CREATE TABLE IF NOT EXISTS alokasi (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  pos_kode    VARCHAR(30) NOT NULL,
+  nama        VARCHAR(100) NOT NULL,
+  jumlah      BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  keterangan  VARCHAR(300) NULL,
+  urut        INT NOT NULL DEFAULT 0,
+  KEY idx_pos (pos_kode),
+  CONSTRAINT fk_alokasi_pos FOREIGN KEY (pos_kode) REFERENCES pos(kode) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- pos: kode pos dana (ops = operasional, bang = pembangunan, k... = program)
 -- jenis pindah: dari (pos, akun_id) ke (pos_ke, akun_ke_id)
 CREATE TABLE IF NOT EXISTS transaksi (
   id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tgl        DATE NOT NULL,
   jenis      ENUM('masuk','keluar','pindah') NOT NULL,
-  pos        ENUM('ops','bang') NOT NULL,
+  pos        VARCHAR(30) NOT NULL,
   akun_id    INT UNSIGNED NOT NULL,
-  pos_ke     ENUM('ops','bang') NULL,
+  pos_ke     VARCHAR(30) NULL,
   akun_ke_id INT UNSIGNED NULL,
   kategori   VARCHAR(100) NULL,
+  alokasi_id INT UNSIGNED NULL,
   jumlah     BIGINT UNSIGNED NOT NULL,
   ket        VARCHAR(500) NULL,
   perlu_persetujuan TINYINT(1) NOT NULL DEFAULT 0,
@@ -43,7 +74,10 @@ CREATE TABLE IF NOT EXISTS transaksi (
   KEY idx_tgl (tgl),
   KEY idx_pos (pos),
   CONSTRAINT fk_trx_akun    FOREIGN KEY (akun_id)    REFERENCES akun(id),
-  CONSTRAINT fk_trx_akun_ke FOREIGN KEY (akun_ke_id) REFERENCES akun(id)
+  CONSTRAINT fk_trx_akun_ke FOREIGN KEY (akun_ke_id) REFERENCES akun(id),
+  CONSTRAINT fk_trx_pos     FOREIGN KEY (pos)        REFERENCES pos(kode),
+  CONSTRAINT fk_trx_pos_ke  FOREIGN KEY (pos_ke)     REFERENCES pos(kode),
+  CONSTRAINT fk_trx_alokasi FOREIGN KEY (alokasi_id) REFERENCES alokasi(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Foto / PDF nota
@@ -92,4 +126,9 @@ INSERT IGNORE INTO pengaturan (k, v) VALUES
   ('target', '0'),
   ('persetujuan', '0'),
   ('batas', '0'),
-  ('publik', '1');
+  ('publik', '1'),
+  ('db_versi', '2');
+
+INSERT IGNORE INTO pos (kode, nama, jenis, deskripsi, warna, urut) VALUES
+  ('ops',  'Operasional', 'tetap', 'Listrik, air, kebersihan, honor petugas, dan kegiatan rutin', '#0d7680', 1),
+  ('bang', 'Pembangunan', 'tetap', 'Pembangunan dan renovasi gedung', '#a3123f', 2);

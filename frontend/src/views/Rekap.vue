@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
 import { state } from '../store.js'
-import { POS, rp, fBln, months, rekap, bulanIni } from '../laporan.js'
+import { rp, fBln, months, rekap, bulanIni } from '../laporan.js'
 import { eksporExcel, eksporPdf } from '../ekspor.js'
 import Icon from '../components/Icon.vue'
 
@@ -10,11 +10,15 @@ const bln = ref(bulanIni())
 const exBln = ref(bulanIni())
 watchEffect(() => { if (!daftar.value.includes(bln.value)) bln.value = daftar.value[0] })
 
-const blok = computed(() => ['ops', 'bang'].map((p) => {
+// Pos tetap + program yang aktif atau punya transaksi di bulan ini
+const posTampil = computed(() => state.pos.filter((p) => p.jenis === 'tetap' || p.status === 'aktif'
+  || state.trx.some((t) => t.tgl.startsWith(bln.value) && (t.pos === p.kode || t.posKe === p.kode))))
+const blok = computed(() => posTampil.value.map((ps) => {
+  const p = ps.kode
   const r = rekap(state.trx, p, bln.value)
   const mx = Math.max(1, ...Object.values(r.inK), ...Object.values(r.outK))
   const urut = (o) => Object.entries(o).sort((a, b) => b[1] - a[1])
-  return { p, r, mx, masuk: urut(r.inK), keluar: urut(r.outK), selisih: r.ti - r.to, icon: p === 'ops' ? 'heart' : 'build' }
+  return { p, nama: ps.jenis === 'tetap' ? 'Dana ' + ps.nama.toLowerCase() : ps.nama, warna: ps.warna, tutup: ps.status === 'ditutup', r, mx, masuk: urut(r.inK), keluar: urut(r.outK), selisih: r.ti - r.to, icon: p === 'ops' ? 'heart' : p === 'bang' ? 'build' : 'hand' }
 }))
 const total = computed(() => blok.value.reduce((a, b) => ({ awal: a.awal + b.r.awal, ti: a.ti + b.r.ti, to: a.to + b.r.to, akhir: a.akhir + b.r.akhir }), { awal: 0, ti: 0, to: 0, akhir: 0 }))
 
@@ -45,10 +49,10 @@ async function ekspor(jenis) {
     </div>
 
     <div class="rk">
-      <article v-for="b in blok" :key="b.p" class="rk-c" :class="b.p">
+      <article v-for="b in blok" :key="b.p" class="rk-c" :style="{ '--c': b.warna }">
         <header class="rk-h">
           <span class="rk-i"><Icon :n="b.icon" :s="20" /></span>
-          <h3>Dana {{ POS[b.p].toLowerCase() }}</h3>
+          <h3>{{ b.nama }}<span v-if="b.tutup" class="mute small"> · selesai</span></h3>
           <span class="delta num" :class="b.selisih >= 0 ? 'in' : 'out'">{{ b.selisih >= 0 ? '+' : '−' }}{{ rp(Math.abs(b.selisih)) }}</span>
         </header>
 
@@ -105,11 +109,11 @@ async function ekspor(jenis) {
 .rk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
 .rk-c{background:var(--surface);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;position:relative;overflow:hidden}
 .rk-c::before{content:"";position:absolute;left:0;right:0;top:0;height:4px}
-.rk-c.ops::before{background:var(--ops)}.rk-c.bang::before{background:var(--bang)}
+.rk-c::before{background:var(--c)}
 .rk-h{display:flex;align-items:center;gap:12px;margin-bottom:14px}
 .rk-h h3{flex:1}
 .rk-i{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none}
-.ops .rk-i{background:var(--ops-soft);color:var(--ops)}.bang .rk-i{background:var(--bang-soft);color:var(--bang)}
+.rk-i{background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
 .delta{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--surface-2)}
 
 .row{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:var(--surface-2)}

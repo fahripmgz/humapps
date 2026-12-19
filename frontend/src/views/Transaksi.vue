@@ -28,7 +28,7 @@ function reset() { pos.value = ''; jenis.value = ''; bln.value = ''; cari.value 
 
     <div class="filters">
       <label class="search"><Icon n="search" :s="18" /><input v-model="cari" type="search" placeholder="Cari uraian atau kategori" aria-label="Cari"></label>
-      <select v-model="pos" aria-label="Filter dana"><option value="">Dana</option><option value="ops">Operasional</option><option value="bang">Pembangunan</option></select>
+      <select v-model="pos" aria-label="Filter dana"><option value="">Dana</option><option v-for="p in state.pos" :key="p.kode" :value="p.kode">{{ p.nama }}{{ p.status === 'ditutup' ? ' (selesai)' : '' }}</option></select>
       <select v-model="jenis" aria-label="Filter jenis"><option value="">Jenis</option><option value="masuk">Pemasukan</option><option value="keluar">Pengeluaran</option><option value="pindah">Pindah dana</option></select>
       <select v-model="bln" aria-label="Filter bulan"><option value="">Bulan</option><option v-for="m in daftar" :key="m" :value="m">{{ fBln(m) }}</option></select>
     </div>

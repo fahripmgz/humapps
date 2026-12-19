@@ -1,13 +1,14 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { state, isBendahara } from '../store.js'
-import { saldo, rp, fTgl, today, bulanIni, statPembangunan, laporanTeks, dihitung, seriBulanan, kategoriKeluar, uraian, namaAkun, POS } from '../laporan.js'
+import { state, isBendahara, posInfo } from '../store.js'
+import { saldo, rp, fTgl, today, bulanIni, statPembangunan, laporanTeks, dihitung, seriBulanan, kategoriKeluar, uraian, namaAkun, POS, WARNA } from '../laporan.js'
 import CountUp from '../components/CountUp.vue'
 import Ring from '../components/Ring.vue'
 import Sparkline from '../components/Sparkline.vue'
 import BarTrend from '../components/BarTrend.vue'
 import Donut from '../components/Donut.vue'
 import Icon from '../components/Icon.vue'
+import ProgramCard from '../components/ProgramCard.vue'
 
 const T = () => state.trx
 const m = bulanIni()
@@ -15,11 +16,12 @@ const total = computed(() => saldo(T()))
 const seri = computed(() => seriBulanan(T(), 6))
 
 const bulanIniStat = computed(() => {
-  const r = { ops: { i: 0, o: 0 }, bang: { i: 0, o: 0 }, i: 0, o: 0, n: 0 }
+  const r = { per: {}, i: 0, o: 0, n: 0 }
   for (const t of T()) {
     if (!t.tgl.startsWith(m) || t.jenis === 'pindah' || !dihitung(t)) continue
-    if (t.jenis === 'masuk') { if (t.kategori === 'Saldo awal') continue; r[t.pos].i += t.jumlah; r.i += t.jumlah; r.n++ }
-    else { r[t.pos].o += t.jumlah; r.o += t.jumlah }
+    const x = (r.per[t.pos] ??= { i: 0, o: 0 })
+    if (t.jenis === 'masuk') { if (t.kategori === 'Saldo awal') continue; x.i += t.jumlah; r.i += t.jumlah; r.n++ }
+    else { x.o += t.jumlah; r.o += t.jumlah }
   }
   return r
 })
@@ -27,14 +29,21 @@ const bulanIniStat = computed(() => {
 const dana = computed(() => ['ops', 'bang'].map((p) => ({
   p, nama: POS[p], saldo: saldo(T(), (x) => x === p),
   spark: seri.value.map((s) => s[p]),
-  i: bulanIniStat.value[p].i, o: bulanIniStat.value[p].o,
+  i: bulanIniStat.value.per[p]?.i || 0, o: bulanIniStat.value.per[p]?.o || 0,
   icon: p === 'ops' ? 'heart' : 'build',
-  ket: p === 'ops' ? 'Listrik, air, kebersihan, honor petugas, dan kegiatan rutin' : 'Pembangunan dan renovasi gedung',
+  ket: posInfo(p)?.deskripsi || '',
 })))
-const porsi = computed(() => { const a = Math.max(0, dana.value[0].saldo), b = Math.max(0, dana.value[1].saldo); return a + b ? (a / (a + b)) * 100 : 50 })
+// Pembagian saldo semua pos (pos tetap + program berjalan) untuk bilah di hero
+const HERO_WARNA = { ops: '#3fb6c0', bang: '#f0668f' }
+const segs = computed(() => {
+  const list = state.pos.map((p) => ({ kode: p.kode, nama: p.nama, v: Math.max(0, saldo(T(), (x) => x === p.kode)), c: HERO_WARNA[p.kode] || p.warna })).filter((x) => x.v > 0)
+  const tot = list.reduce((a, x) => a + x.v, 0)
+  return list.map((x) => ({ ...x, pct: tot ? (x.v / tot) * 100 : 0 }))
+})
+const programJalan = computed(() => state.pos.filter((p) => p.jenis === 'kegiatan' && p.status === 'aktif'))
 
 const bang = computed(() => statPembangunan(T()))
-const target = computed(() => state.pengaturan.target || 0)
+const target = computed(() => posInfo('bang')?.target || 0)
 const persen = computed(() => (target.value > 0 ? Math.min(100, (bang.value.kum / target.value) * 100) : 0))
 
 const periode = ref('tahun')
@@ -43,13 +52,13 @@ const awalan = computed(() => ({ bulan: m, tahun: m.slice(0, 4), semua: '' }[per
 const kategori = computed(() => kategoriKeluar(T(), awalan.value))
 
 const perAkun = computed(() => state.akun.map((a) => {
-  const o = saldo(T(), (p, x) => x === a.id && p === 'ops'), b = saldo(T(), (p, x) => x === a.id && p === 'bang')
-  return { ...a, o, b, t: o + b }
+  const parts = state.pos.map((p) => ({ kode: p.kode, nama: p.nama, v: saldo(T(), (x, y) => y === a.id && x === p.kode) })).filter((x) => x.v !== 0)
+  const t = parts.reduce((s, x) => s + x.v, 0), pos = parts.filter((x) => x.v > 0), tp = pos.reduce((s, x) => s + x.v, 0)
+  return { ...a, t, parts: pos.map((x) => ({ ...x, pct: tp ? (x.v / tp) * 100 : 0 })) }
 }))
 const pending = computed(() => T().filter((t) => t.status === 'menunggu'))
 const terbaru = computed(() => T().slice(0, 7))
 const jmlTrx = computed(() => T().filter(dihitung).length)
-const akunPersen = (a) => (a.t > 0 ? Math.max(0, (a.o / a.t) * 100) : 0)
 
 const salinMsg = ref('')
 async function salin() {
@@ -83,12 +92,11 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
           </div>
         </div>
         <div class="hero-side">
-          <div class="split" role="img" :aria-label="`Operasional ${porsi.toFixed(0)} persen, pembangunan ${(100 - porsi).toFixed(0)} persen`">
-            <span :style="{ width: porsi + '%' }"></span><span></span>
+          <div class="split" role="img" :aria-label="segs.map((x) => `${x.nama} ${x.pct.toFixed(0)} persen`).join(', ')">
+            <span v-for="x in segs" :key="x.kode" :style="{ width: x.pct + '%', background: x.c }"></span>
           </div>
           <div class="split-l">
-            <span><i class="sw ops"></i>Operasional <b class="num">{{ porsi.toFixed(0) }}%</b></span>
-            <span><i class="sw bang"></i>Pembangunan <b class="num">{{ (100 - porsi).toFixed(0) }}%</b></span>
+            <span v-for="x in segs" :key="x.kode"><i class="sw" :style="{ background: x.c }"></i>{{ x.nama }} <b class="num">{{ x.pct.toFixed(0) }}%</b></span>
           </div>
           <div class="hero-stats">
             <div><b class="num">{{ jmlTrx }}</b><span>transaksi tercatat</span></div>
@@ -119,6 +127,16 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
         </article>
       </div>
 
+      <!-- Program berjalan -->
+      <div v-if="programJalan.length || isBendahara()" class="sec">
+        <div class="head">
+          <div><h2>Program berjalan</h2><p class="mute">Donasi untuk kegiatan khusus beserta penggunaannya.</p></div>
+          <RouterLink to="/program" class="more">Semua program <Icon n="arrow" :s="16" /></RouterLink>
+        </div>
+        <div v-if="programJalan.length" class="progs"><ProgramCard v-for="p in programJalan.slice(0, 3)" :key="p.kode" :p="p" /></div>
+        <RouterLink v-else to="/program/baru" class="prog-cta"><Icon n="plus" :s="20" /><span><b>Buat program kegiatan</b><br><span class="mute small">Misalnya santunan anak yatim, qurban, atau bantuan bencana, lengkap dengan target dan alokasinya.</span></span></RouterLink>
+      </div>
+
       <!-- Target pembangunan + arus kas -->
       <div class="g2 g-wide">
         <article class="card pad rise" style="animation-delay:.2s">
@@ -133,7 +151,7 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
               <div><dt>Terpakai</dt><dd class="num">{{ rp(bang.pakai) }}</dd></div>
               <div v-if="target > 0"><dt>Target</dt><dd class="num">{{ rp(target) }}</dd></div>
               <div v-if="target > 0"><dt>Kekurangan</dt><dd class="num bang-c">{{ rp(Math.max(0, target - bang.kum)) }}</dd></div>
-              <div v-else-if="isBendahara()"><dt>Target</dt><dd><RouterLink to="/pengaturan">Isi target</RouterLink></dd></div>
+              <div v-else-if="isBendahara()"><dt>Target</dt><dd><RouterLink to="/program/bang/ubah">Isi target</RouterLink></dd></div>
             </dl>
           </div>
         </article>
@@ -165,8 +183,8 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
               <span class="mute small">{{ a.jenis === 'bank' ? 'Rekening bank' : 'Kas tunai' }}</span>
               <b>{{ a.nama }}</b>
               <span class="acc-n num">{{ rp(a.t) }}</span>
-              <div class="mini-split"><span :style="{ width: akunPersen(a) + '%' }"></span></div>
-              <span class="mute small">Ops {{ rp(a.o) }} · Pemb. {{ rp(a.b) }}</span>
+              <div class="mini-split"><span v-for="x in a.parts" :key="x.kode" :style="{ width: x.pct + '%', background: WARNA[x.kode] }" :title="`${x.nama}: ${rp(x.v)}`"></span></div>
+              <span class="mute small parts"><span v-for="x in a.parts" :key="x.kode"><i :style="{ background: WARNA[x.kode] }"></i>{{ x.nama }} {{ rp(x.v) }}</span></span>
             </div>
           </article>
           <p v-if="!perAkun.length" class="empty card">Belum ada akun kas.<template v-if="isBendahara()"> <RouterLink to="/pengaturan">Tambahkan sekarang</RouterLink>.</template></p>
@@ -229,14 +247,20 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
 .chip{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.08);font-size:14px;color:rgba(241,246,244,.85)}
 .chip b{color:#fff}
 .split{display:flex;height:12px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.1)}
-.split span:first-child{background:#3fb6c0;transition:width 1.2s var(--ease)}.split span:last-child{flex:1;background:#f0668f}
-.split-l{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:rgba(241,246,244,.8)}
+.split span{transition:width 1.2s var(--ease)}
+.split-l{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:rgba(241,246,244,.8)}
 .split-l b{color:#fff;margin-left:4px}
 .sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}.sw.ops{background:#3fb6c0}.sw.bang{background:#f0668f}
 .hero-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
 .hero-stats div{padding:14px;border-radius:14px;background:rgba(255,255,255,.06);display:flex;flex-direction:column}
 .hero-stats b{font-size:22px}.hero-stats span{font-size:12px;color:rgba(241,246,244,.7)}
 @media(max-width:760px){.hero{grid-template-columns:1fr;border-radius:22px}}
+
+/* Program */
+.progs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px}
+.prog-cta{display:flex;gap:14px;align-items:center;padding:20px;border-radius:20px;border:2px dashed var(--line);text-decoration:none;color:var(--ink);transition:border-color .2s,background .2s}
+.prog-cta:hover{border-color:var(--ops);background:var(--ops-soft)}
+.prog-cta>.ico{color:var(--ops)}
 
 /* Peringatan */
 .alert{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px 18px;border-radius:16px;background:var(--warn-soft);color:var(--ink);text-decoration:none;border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);transition:transform .2s var(--ease)}
@@ -277,8 +301,9 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
 .acc-i.bank{color:var(--ops)}.acc-i.tunai{color:var(--warn)}
 .acc-b{display:flex;flex-direction:column;gap:2px;flex:1}
 .acc-n{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:4px 0 6px}
-.mini-split{height:6px;border-radius:999px;background:var(--bang);overflow:hidden;margin-bottom:6px;opacity:.9}
-.mini-split span{display:block;height:100%;background:var(--ops);transition:width 1s var(--ease)}
+.mini-split{display:flex;height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-bottom:6px}
+.mini-split span{display:block;height:100%;transition:width 1s var(--ease)}
+.parts{display:flex;flex-direction:column;gap:1px}.parts i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
 
 /* Aktivitas */
 .more{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;text-decoration:none;color:var(--ops)}

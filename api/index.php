@@ -38,6 +38,7 @@ try {
         throw new HttpError(403, 'Permintaan ditolak.');
     }
 
+    pastikan_skema();
     start_session();
     if ($method === 'GET') session_write_close(); // pembacaan tidak mengunci sesi
 
@@ -62,6 +63,11 @@ try {
         ['POST',   '#^/pengguna$#',           fn() => h_pengguna_tambah()],
         ['PUT',    '#^/pengguna/(\d+)$#',     fn($id) => h_pengguna_ubah((int)$id)],
         ['GET',    '#^/log$#',                fn() => h_log()],
+        ['POST',   '#^/pos$#',                fn() => h_pos_tambah()],
+        ['PUT',    '#^/pos/([a-z0-9_-]{1,30})$#',        fn($k) => h_pos_ubah($k)],
+        ['DELETE', '#^/pos/([a-z0-9_-]{1,30})$#',        fn($k) => h_pos_hapus($k)],
+        ['POST',   '#^/pos/([a-z0-9_-]{1,30})/tutup$#',  fn($k) => h_pos_tutup($k)],
+        ['POST',   '#^/pos/([a-z0-9_-]{1,30})/buka$#',   fn($k) => h_pos_buka($k)],
     ];
 
     $pathMatched = false;

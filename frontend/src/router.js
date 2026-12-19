@@ -7,6 +7,9 @@ import Persetujuan from './views/Persetujuan.vue'
 import Catat from './views/Catat.vue'
 import Pengaturan from './views/Pengaturan.vue'
 import Masuk from './views/Masuk.vue'
+import Program from './views/Program.vue'
+import ProgramDetail from './views/ProgramDetail.vue'
+import ProgramForm from './views/ProgramForm.vue'
 
 // Hash history (#/...) supaya berjalan di hosting biasa tanpa pengaturan rewrite
 const router = createRouter({
@@ -19,6 +22,10 @@ const router = createRouter({
     { path: '/catat', component: Catat, meta: { peran: 'bendahara' } },
     { path: '/catat/:id', component: Catat, meta: { peran: 'bendahara' } },
     { path: '/pengaturan', component: Pengaturan, meta: { peran: 'bendahara' } },
+    { path: '/program', component: Program },
+    { path: '/program/baru', component: ProgramForm, meta: { peran: 'bendahara' } },
+    { path: '/program/:kode', component: ProgramDetail },
+    { path: '/program/:kode/ubah', component: ProgramForm, meta: { peran: 'bendahara' } },
     { path: '/masuk', component: Masuk },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

@@ -15,6 +15,7 @@ const inisial = computed(() => (state.user?.nama || '?').split(/\s+/).map((w) =>
 
 const menu = computed(() => [
   { to: '/', label: 'Ringkasan', icon: 'home', exact: true },
+  { to: '/program', label: 'Program', icon: 'hand' },
   { to: '/rekap', label: 'Rekap', icon: 'chart' },
   { to: '/transaksi', label: 'Transaksi', icon: 'list' },
   ...(tampilPersetujuan.value ? [{ to: '/persetujuan', label: 'Persetujuan', icon: 'shield', badge: menunggu.value }] : []),
@@ -26,13 +27,14 @@ const menuHp = computed(() => {
   const ada = (to) => menu.value.find((m) => m.to === to)
   if (isBendahara()) return [
     { to: '/', label: 'Beranda', icon: 'home', exact: true },
-    { to: '/transaksi', label: 'Riwayat', icon: 'list' },
+    { to: '/program', label: 'Program', icon: 'hand' },
     { to: '/catat', label: 'Catat', icon: 'plus', primary: true },
-    { to: '/rekap', label: 'Rekap', icon: 'chart' },
+    { to: '/transaksi', label: 'Riwayat', icon: 'list' },
     { to: '/pengaturan', label: 'Atur', icon: 'sliders' },
   ]
   return [
     { to: '/', label: 'Beranda', icon: 'home', exact: true },
+    { to: '/program', label: 'Program', icon: 'hand' },
     { to: '/rekap', label: 'Rekap', icon: 'chart' },
     { to: '/transaksi', label: 'Riwayat', icon: 'list' },
     ...(ada('/persetujuan') ? [{ ...ada('/persetujuan'), label: state.user?.peran === 'ketua' ? 'Setujui' : 'Persetujuan' }] : []),
@@ -122,6 +124,8 @@ async function keluar() {
 .status{margin:16px 0 0;padding:12px 16px;border-radius:12px;font-weight:600;color:var(--out);background:var(--out-soft)}
 .tabbar{display:none}
 @media(max-width:1020px){.who{display:none}}
+@media(max-width:1440px){.tabs a .ico{display:none}.tabs a{padding:8px 11px}}
+@media(max-width:1100px){.tabs{gap:0}.tabs a{padding:8px 8px;font-size:13px}}
 @media(max-width:1180px){.theme-l{display:none}.theme{width:40px;padding:0}}
 @media(max-width:400px){.brand-t small{display:none}}
 @media(max-width:860px){

@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { api } from './api.js'
+import { setPos } from './laporan.js'
 
 let siapResolve
 export const state = reactive({
@@ -7,6 +8,7 @@ export const state = reactive({
   perluSetup: false,
   pengaturan: { nama: '', target: 0, persetujuan: false, batas: 0, publik: true },
   akun: [],
+  pos: [],
   trx: [],
   dimuat: false,
   error: '',
@@ -30,6 +32,8 @@ export async function muatData() {
     const d = await api.get('/data')
     state.pengaturan = d.pengaturan
     state.akun = d.akun
+    setPos(d.pos || [])
+    state.pos = d.pos || []
     state.trx = d.transaksi
     state.error = ''
   } catch (e) {
@@ -41,3 +45,7 @@ export async function muatData() {
 
 export const isBendahara = () => state.user?.peran === 'bendahara'
 export const isKetua = () => state.user?.peran === 'ketua'
+
+/** Pos yang bisa dipakai mencatat transaksi baru. */
+export const posAktif = () => state.pos.filter((p) => p.status === 'aktif')
+export const posInfo = (kode) => state.pos.find((p) => p.kode === kode)

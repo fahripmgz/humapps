@@ -1,13 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { state, muatData } from '../store.js'
+import { state, muatData, posAktif, posInfo } from '../store.js'
 import { api } from '../api.js'
-import { KATEGORI, today, angka, formatAngka } from '../laporan.js'
+import { kategoriUntuk, today, angka, formatAngka } from '../laporan.js'
 import Icon from '../components/Icon.vue'
 
 const route = useRoute(), router = useRouter()
-const kosong = () => ({ jenis: 'masuk', tgl: today(), pos: 'ops', akun: '', posKe: 'bang', akunKe: '', kategori: '', jumlah: '', ket: '' })
+const kosong = () => ({ jenis: 'masuk', tgl: today(), pos: 'ops', akun: '', posKe: 'bang', akunKe: '', kategori: '', alokasi: '', jumlah: '', ket: '' })
 const f = reactive(kosong())
 const lama = ref([])      // bukti yang sudah tersimpan
 const dilepas = ref([])   // id bukti lama yang dilepas
@@ -19,18 +19,34 @@ function isiDari(id) {
   const t = state.trx.find((x) => x.id === id)
   if (!t) { if (state.dimuat) msg.value = 'Transaksi tidak ditemukan.'; return }
   Object.assign(f, { jenis: t.jenis, tgl: t.tgl, pos: t.pos, akun: t.akun, posKe: t.posKe || 'bang', akunKe: t.akunKe || '',
-    kategori: t.kategori || '', jumlah: formatAngka(t.jumlah), ket: t.ket || '' })
+    kategori: t.kategori || '', alokasi: t.alokasi || '', jumlah: formatAngka(t.jumlah), ket: t.ket || '' })
+  if (posInfo(t.pos)?.status === 'ditutup' || (t.posKe && posInfo(t.posKe)?.status === 'ditutup')) msg.value = 'Transaksi ini milik program yang sudah ditutup, jadi tidak bisa diubah. Buka kembali programnya terlebih dahulu.'
   lama.value = [...t.bukti]; dilepas.value = []
 }
 watch([editId, () => state.dimuat], () => {
   bersihkanBaru()
   if (editId.value) isiDari(editId.value)
-  else { Object.assign(f, kosong()); lama.value = []; dilepas.value = [] }
+  else {
+    Object.assign(f, kosong()); lama.value = []; dilepas.value = []
+    // Dibuka dari halaman program: /catat?pos=kode
+    const q = route.query.pos
+    if (q && posAktif().some((p) => p.kode === q)) f.pos = q
+  }
 }, { immediate: true })
 // Pilih akun pertama secara otomatis
 watch(() => state.akun, (a) => { if (!f.akun && a.length) f.akun = a[0].id; if (!f.akunKe && a.length) f.akunKe = a[0].id }, { immediate: true })
 
-const kategoriList = computed(() => (f.jenis === 'pindah' ? [] : KATEGORI[f.jenis][f.pos]))
+const tetapList = computed(() => posAktif().filter((p) => p.jenis === 'tetap'))
+const programList = computed(() => posAktif().filter((p) => p.jenis === 'kegiatan'))
+const alokasiList = computed(() => posInfo(f.pos)?.alokasi || [])
+const kategoriList = computed(() => kategoriUntuk(f.jenis, f.pos, alokasiList.value))
+// Ganti pos: alokasi lama tidak berlaku lagi
+watch(() => f.pos, () => { if (!alokasiList.value.some((a) => a.id === +f.alokasi)) f.alokasi = '' })
+// Pilih alokasi: isi kategori otomatis bila masih kosong / sama dengan alokasi sebelumnya
+watch(() => f.alokasi, (id, lamaId) => {
+  const a = alokasiList.value.find((x) => x.id === +id), b = alokasiList.value.find((x) => x.id === +lamaId)
+  if (a && (!f.kategori || f.kategori === b?.nama)) f.kategori = a.nama
+})
 const perluApv = computed(() => f.jenis === 'keluar' && state.pengaturan.persetujuan && angka(f.jumlah) >= state.pengaturan.batas)
 const labelAkun = computed(() => ({ masuk: 'Masuk ke akun', keluar: 'Dibayar dari akun', pindah: 'Dari akun' }[f.jenis]))
 
@@ -69,7 +85,8 @@ async function simpan() {
     for (const k of ['jenis', 'tgl', 'pos', 'akun', 'ket']) fd.append(k, f[k] ?? '')
     fd.append('jumlah', angka(f.jumlah))
     if (f.jenis === 'pindah') { fd.append('posKe', f.posKe); fd.append('akunKe', f.akunKe) }
-    else fd.append('kategori', f.kategori)
+    else fd.append('kategori', f.kategori || alokasiList.value.find((a) => a.id === +f.alokasi)?.nama || '')
+    if (f.jenis === 'keluar' && f.alokasi) fd.append('alokasi', f.alokasi)
     for (const id of dilepas.value) fd.append('hapus_bukti[]', id)
     for (const x of baru.value) fd.append('bukti[]', await kecilkan(x.file))
     const res = await api.post(editId.value ? `/transaksi/${editId.value}` : '/transaksi', fd)
@@ -95,17 +112,25 @@ async function simpan() {
       </div>
       <label>Tanggal<input v-model="f.tgl" type="date" required></label>
       <label>{{ f.jenis === 'pindah' ? 'Dari dana' : 'Dana' }}
-        <select v-model="f.pos"><option value="ops">Operasional</option><option value="bang">Pembangunan</option></select></label>
+        <select v-model="f.pos">
+          <optgroup label="Pos tetap"><option v-for="p in tetapList" :key="p.kode" :value="p.kode">{{ p.nama }}</option></optgroup>
+          <optgroup v-if="programList.length" label="Program"><option v-for="p in programList" :key="p.kode" :value="p.kode">{{ p.nama }}</option></optgroup>
+        </select></label>
       <label>{{ labelAkun }}
         <select v-model="f.akun" required>
           <option v-if="!state.akun.length" value="">Tambah akun dulu</option>
           <option v-for="a in state.akun" :key="a.id" :value="a.id">{{ a.nama }}</option>
         </select></label>
       <template v-if="f.jenis === 'pindah'">
-        <label>Ke dana<select v-model="f.posKe"><option value="ops">Operasional</option><option value="bang">Pembangunan</option></select></label>
+        <label>Ke dana<select v-model="f.posKe">
+          <optgroup label="Pos tetap"><option v-for="p in tetapList" :key="p.kode" :value="p.kode">{{ p.nama }}</option></optgroup>
+          <optgroup v-if="programList.length" label="Program"><option v-for="p in programList" :key="p.kode" :value="p.kode">{{ p.nama }}</option></optgroup>
+        </select></label>
         <label>Ke akun<select v-model="f.akunKe"><option v-for="a in state.akun" :key="a.id" :value="a.id">{{ a.nama }}</option></select></label>
       </template>
-      <label v-else>Kategori
+      <label v-if="f.jenis === 'keluar' && alokasiList.length">Alokasi
+        <select v-model="f.alokasi"><option value="">Tanpa alokasi</option><option v-for="a in alokasiList" :key="a.id" :value="a.id">{{ a.nama }}</option></select></label>
+      <label v-if="f.jenis !== 'pindah'">Kategori
         <input v-model="f.kategori" list="kat-list" placeholder="Pilih atau ketik" maxlength="100">
         <datalist id="kat-list"><option v-for="k in kategoriList" :key="k" :value="k" /></datalist></label>
       <label>Jumlah (Rp)<input :value="f.jumlah" inputmode="numeric" placeholder="0" required @input="onJumlah"></label>

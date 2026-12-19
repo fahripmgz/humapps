@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-const POS   = ['ops', 'bang'];
 const JENIS = ['masuk', 'keluar', 'pindah'];
 const MIME_BUKTI = [
     'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', 'application/pdf' => 'pdf',
@@ -119,6 +118,7 @@ function h_data(): array
             'posKe'    => $t['pos_ke'],
             'akunKe'   => $t['akun_ke_id'] === null ? null : (int)$t['akun_ke_id'],
             'kategori' => $t['kategori'],
+            'alokasi'  => $t['alokasi_id'] === null ? null : (int)$t['alokasi_id'],
             'jumlah'   => (int)$t['jumlah'],
             'ket'      => $t['ket'],
             'perlu'    => (bool)(int)$t['perlu_persetujuan'],
@@ -131,7 +131,7 @@ function h_data(): array
         ];
     }, $rows);
     foreach ($akun as &$a) $a['id'] = (int)$a['id'];
-    return ['pengaturan' => settings(), 'akun' => $akun, 'transaksi' => $trx];
+    return ['pengaturan' => settings(), 'akun' => $akun, 'pos' => daftar_pos(), 'transaksi' => $trx];
 }
 
 /* ---------------- Akun kas ---------------- */
@@ -183,18 +183,24 @@ function h_trx_simpan(?int $id = null): array
         throw new HttpError(422, 'Tanggal tidak valid.');
     }
     $jenis = enum_in('jenis', JENIS);
-    $pos = enum_in('pos', POS);
+    $pos = str_in('pos', 30, true);
+    pos_aktif($pos);
+    if ($lama) { pos_aktif($lama['pos']); if ($lama['pos_ke']) pos_aktif($lama['pos_ke']); }
     $akunId = int_in('akun', true);
     $jumlah = int_in('jumlah', true);
     if ($jumlah <= 0) throw new HttpError(422, 'Jumlah harus lebih dari 0.');
     $ket = str_in('ket', 500);
-    $kategori = null; $posKe = null; $akunKe = null;
+    $kategori = null; $posKe = null; $akunKe = null; $alokasiId = null;
     if ($jenis === 'pindah') {
-        $posKe = enum_in('posKe', POS);
+        $posKe = str_in('posKe', 30, true);
+        pos_aktif($posKe);
         $akunKe = int_in('akunKe', true);
         if ($posKe === $pos && $akunKe === $akunId) throw new HttpError(422, 'Asal dan tujuan tidak boleh sama.');
     } else {
         $kategori = str_in('kategori', 100) ?? 'Lainnya';
+        if ($jenis === 'keluar' && ($alokasiId = int_in('alokasi')) !== null) {
+            if (!q('SELECT 1 FROM alokasi WHERE id = ? AND pos_kode = ?', [$alokasiId, $pos])->fetchColumn()) throw new HttpError(422, 'Alokasi tidak sesuai dengan pos dana yang dipilih.');
+        }
     }
     foreach (array_filter([$akunId, $akunKe]) as $a) {
         if (!q('SELECT 1 FROM akun WHERE id = ?', [$a])->fetchColumn()) throw new HttpError(422, 'Akun tidak ditemukan.');
@@ -210,14 +216,14 @@ function h_trx_simpan(?int $id = null): array
     $tersimpan = [];
     try {
         if ($id === null) {
-            q('INSERT INTO transaksi (tgl, jenis, pos, akun_id, pos_ke, akun_ke_id, kategori, jumlah, ket, perlu_persetujuan, dibuat_oleh)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                [$tgl, $jenis, $pos, $akunId, $posKe, $akunKe, $kategori, $jumlah, $ket, (int)$perlu, $u['id']]);
+            q('INSERT INTO transaksi (tgl, jenis, pos, akun_id, pos_ke, akun_ke_id, kategori, alokasi_id, jumlah, ket, perlu_persetujuan, dibuat_oleh)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$tgl, $jenis, $pos, $akunId, $posKe, $akunKe, $kategori, $alokasiId, $jumlah, $ket, (int)$perlu, $u['id']]);
             $id = (int)$pdo->lastInsertId();
             catat_log('trx_tambah', $id, compact('tgl', 'jenis', 'pos', 'jumlah', 'kategori', 'ket'));
         } else {
-            q('UPDATE transaksi SET tgl=?, jenis=?, pos=?, akun_id=?, pos_ke=?, akun_ke_id=?, kategori=?, jumlah=?, ket=?, perlu_persetujuan=? WHERE id=?',
-                [$tgl, $jenis, $pos, $akunId, $posKe, $akunKe, $kategori, $jumlah, $ket, (int)$perlu, $id]);
+            q('UPDATE transaksi SET tgl=?, jenis=?, pos=?, akun_id=?, pos_ke=?, akun_ke_id=?, kategori=?, alokasi_id=?, jumlah=?, ket=?, perlu_persetujuan=? WHERE id=?',
+                [$tgl, $jenis, $pos, $akunId, $posKe, $akunKe, $kategori, $alokasiId, $jumlah, $ket, (int)$perlu, $id]);
             catat_log('trx_ubah', $id, ['sebelum' => ['tgl' => $lama['tgl'], 'jumlah' => (int)$lama['jumlah'], 'ket' => $lama['ket']],
                 'sesudah' => compact('tgl', 'jenis', 'pos', 'jumlah', 'kategori', 'ket')]);
         }
@@ -249,8 +255,11 @@ function h_trx_simpan(?int $id = null): array
 function h_trx_hapus(int $id): array
 {
     require_role('bendahara');
-    $t = q('SELECT tgl, jumlah, ket FROM transaksi WHERE id = ?', [$id])->fetch();
+    $t = q('SELECT tgl, jumlah, ket, pos, pos_ke FROM transaksi WHERE id = ?', [$id])->fetch();
     if (!$t) throw new HttpError(404, 'Transaksi tidak ditemukan.');
+    pos_aktif($t['pos']);
+    if ($t['pos_ke']) pos_aktif($t['pos_ke']);
+    unset($t['pos'], $t['pos_ke']);
     $files = q('SELECT file FROM bukti WHERE transaksi_id = ?', [$id])->fetchAll(PDO::FETCH_COLUMN);
     q('DELETE FROM transaksi WHERE id = ?', [$id]);
     foreach ($files as $f) @unlink(upload_dir() . '/' . $f);
@@ -374,7 +383,6 @@ function h_pengaturan(): array
     $in = input();
     $nilai = [
         'nama'        => str_in('nama', 150) ?? '',
-        'target'      => (string)(int_in('target') ?? 0),
         'persetujuan' => !empty($in['persetujuan']) && $in['persetujuan'] !== 'false' ? '1' : '0',
         'batas'       => (string)(int_in('batas') ?? 0),
         'publik'      => !array_key_exists('publik', $in) || (!empty($in['publik']) && $in['publik'] !== 'false') ? '1' : '0',
@@ -429,4 +437,207 @@ function h_log(): array
     return q('SELECT l.id, l.aksi, l.ref_id, l.detail, l.dibuat, u.nama AS oleh
               FROM log_aktivitas l LEFT JOIN pengguna u ON u.id = l.pengguna_id
               ORDER BY l.id DESC LIMIT 200')->fetchAll();
+}
+
+/* ---------------- Pos dana: tetap & program kegiatan ---------------- */
+
+const WARNA_PROGRAM = ['#b45309', '#2563eb', '#4d7c0f', '#be185d', '#0f766e', '#7c2d12', '#4338ca', '#a16207'];
+
+function pos_ambil(string $kode): array
+{
+    $p = q('SELECT * FROM pos WHERE kode = ?', [$kode])->fetch();
+    if (!$p) throw new HttpError(422, 'Pos dana tidak ditemukan.');
+    return $p;
+}
+
+/** Pastikan pos ada dan masih aktif (program yang sudah ditutup terkunci). */
+function pos_aktif(string $kode): array
+{
+    $p = pos_ambil($kode);
+    if ($p['status'] === 'ditutup') throw new HttpError(422, "Program \"{$p['nama']}\" sudah ditutup. Buka kembali programnya jika perlu mengubah transaksinya.");
+    return $p;
+}
+
+function daftar_pos(): array
+{
+    $alok = [];
+    foreach (q('SELECT id, pos_kode, nama, jumlah, keterangan FROM alokasi ORDER BY urut, id')->fetchAll() as $a) {
+        $alok[$a['pos_kode']][] = ['id' => (int)$a['id'], 'nama' => $a['nama'], 'jumlah' => (int)$a['jumlah'], 'keterangan' => $a['keterangan']];
+    }
+    $out = [];
+    foreach (q('SELECT p.*, u.nama AS ditutup_oleh_nama FROM pos p LEFT JOIN pengguna u ON u.id = p.ditutup_oleh ORDER BY (p.jenis = "tetap") DESC, p.urut, p.dibuat')->fetchAll() as $p) {
+        $out[] = [
+            'kode' => $p['kode'], 'nama' => $p['nama'], 'jenis' => $p['jenis'], 'deskripsi' => $p['deskripsi'],
+            'target' => (int)$p['target'], 'mulai' => $p['mulai'], 'selesai' => $p['selesai'], 'warna' => $p['warna'],
+            'status' => $p['status'], 'ditutupPada' => $p['ditutup_pada'], 'ditutupOleh' => $p['ditutup_oleh_nama'],
+            'catatanTutup' => $p['catatan_tutup'], 'alokasi' => $alok[$p['kode']] ?? [],
+        ];
+    }
+    return $out;
+}
+
+function tanggal_in(string $key): ?string
+{
+    $v = str_in($key, 10);
+    if ($v === null) return null;
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) || !checkdate((int)substr($v, 5, 2), (int)substr($v, 8, 2), (int)substr($v, 0, 4))) {
+        throw new HttpError(422, 'Tanggal tidak valid.');
+    }
+    return $v;
+}
+
+/** Simpan daftar alokasi lengkap untuk satu pos: tambah, ubah, dan hapus yang tidak dikirim. */
+function simpan_alokasi(string $kode, array $list): void
+{
+    $simpan = [];
+    foreach (array_values($list) as $i => $a) {
+        if (!is_array($a)) continue;
+        $nama = trim((string)($a['nama'] ?? ''));
+        if ($nama === '') continue;
+        if (mb_strlen($nama) > 100) throw new HttpError(422, 'Nama alokasi terlalu panjang.');
+        $jumlah = (int)preg_replace('/[^\d]/', '', (string)($a['jumlah'] ?? '0'));
+        $ket = trim((string)($a['keterangan'] ?? '')) ?: null;
+        if ($ket !== null && mb_strlen($ket) > 300) throw new HttpError(422, 'Keterangan alokasi terlalu panjang.');
+        $id = isset($a['id']) && $a['id'] !== '' && $a['id'] !== null ? (int)$a['id'] : null;
+        if ($id && q('SELECT 1 FROM alokasi WHERE id = ? AND pos_kode = ?', [$id, $kode])->fetchColumn()) {
+            q('UPDATE alokasi SET nama = ?, jumlah = ?, keterangan = ?, urut = ? WHERE id = ?', [$nama, $jumlah, $ket, $i, $id]);
+        } else {
+            q('INSERT INTO alokasi (pos_kode, nama, jumlah, keterangan, urut) VALUES (?,?,?,?,?)', [$kode, $nama, $jumlah, $ket, $i]);
+            $id = (int)db()->lastInsertId();
+        }
+        $simpan[] = $id;
+    }
+    // Alokasi yang dihapus: transaksi yang memakainya menjadi tanpa alokasi (FK ON DELETE SET NULL)
+    $ada = q('SELECT id FROM alokasi WHERE pos_kode = ?', [$kode])->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($ada as $id) if (!in_array((int)$id, $simpan, true)) q('DELETE FROM alokasi WHERE id = ?', [$id]);
+}
+
+function data_pos_in(bool $tetap): array
+{
+    $d = ['nama' => str_in('nama', 100, true), 'deskripsi' => str_in('deskripsi', 500), 'target' => int_in('target') ?? 0];
+    if (!$tetap) {
+        $d['mulai'] = tanggal_in('mulai');
+        $d['selesai'] = tanggal_in('selesai');
+        if ($d['mulai'] && $d['selesai'] && $d['selesai'] < $d['mulai']) throw new HttpError(422, 'Tanggal selesai tidak boleh sebelum tanggal mulai.');
+    }
+    return $d;
+}
+
+function h_pos_tambah(): array
+{
+    require_role('bendahara');
+    $d = data_pos_in(false);
+    $n = (int)q("SELECT COUNT(*) FROM pos WHERE jenis = 'kegiatan'")->fetchColumn();
+    $kode = 'k' . base_convert((string)time(), 10, 36) . bin2hex(random_bytes(2));
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        q("INSERT INTO pos (kode, nama, jenis, deskripsi, target, mulai, selesai, warna, urut) VALUES (?,?,?,?,?,?,?,?,?)",
+            [$kode, $d['nama'], 'kegiatan', $d['deskripsi'], $d['target'], $d['mulai'], $d['selesai'], WARNA_PROGRAM[$n % count(WARNA_PROGRAM)], 100 + $n]);
+        simpan_alokasi($kode, (array)(input()['alokasi'] ?? []));
+        catat_log('program_tambah', null, $d['nama']);
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    return ['kode' => $kode];
+}
+
+function h_pos_ubah(string $kode): array
+{
+    require_role('bendahara');
+    $p = pos_ambil($kode);
+    $d = data_pos_in($p['jenis'] === 'tetap');
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        if ($p['jenis'] === 'tetap') {
+            q('UPDATE pos SET nama = ?, deskripsi = ?, target = ? WHERE kode = ?', [$d['nama'], $d['deskripsi'], $d['target'], $kode]);
+        } else {
+            q('UPDATE pos SET nama = ?, deskripsi = ?, target = ?, mulai = ?, selesai = ? WHERE kode = ?',
+                [$d['nama'], $d['deskripsi'], $d['target'], $d['mulai'], $d['selesai'], $kode]);
+        }
+        if (array_key_exists('alokasi', input())) simpan_alokasi($kode, (array)input()['alokasi']);
+        catat_log('program_ubah', null, $d['nama']);
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    return ['ok' => true];
+}
+
+function h_pos_hapus(string $kode): array
+{
+    require_role('bendahara');
+    $p = pos_ambil($kode);
+    if ($p['jenis'] === 'tetap') throw new HttpError(422, 'Pos operasional dan pembangunan tidak bisa dihapus.');
+    if ((int)q('SELECT COUNT(*) FROM transaksi WHERE pos = ? OR pos_ke = ?', [$kode, $kode])->fetchColumn()) {
+        throw new HttpError(409, 'Program ini sudah punya transaksi. Tutup programnya, jangan dihapus.');
+    }
+    q('DELETE FROM pos WHERE kode = ?', [$kode]);
+    catat_log('program_hapus', null, $p['nama']);
+    return ['ok' => true];
+}
+
+/** Saldo pos per akun, hanya transaksi yang dihitung (bukan yang menunggu/ditolak). */
+function saldo_pos_per_akun(string $kode): array
+{
+    $rows = q('SELECT t.*, p.status AS apv_status, p.jumlah AS apv_jumlah FROM transaksi t
+               LEFT JOIN persetujuan p ON p.transaksi_id = t.id WHERE t.pos = ? OR t.pos_ke = ?', [$kode, $kode])->fetchAll();
+    $s = [];
+    foreach ($rows as $t) {
+        $st = status_trx($t);
+        if ($st === 'menunggu' || $st === 'tolak') continue;
+        $j = (int)$t['jumlah'];
+        if ($t['pos'] === $kode) $s[(int)$t['akun_id']] = ($s[(int)$t['akun_id']] ?? 0) + ($t['jenis'] === 'masuk' ? $j : -$j);
+        if ($t['jenis'] === 'pindah' && $t['pos_ke'] === $kode) $s[(int)$t['akun_ke_id']] = ($s[(int)$t['akun_ke_id']] ?? 0) + $j;
+    }
+    return array_filter($s, fn($v) => $v !== 0);
+}
+
+function h_pos_tutup(string $kode): array
+{
+    $u = require_role('bendahara');
+    $p = pos_aktif($kode);
+    if ($p['jenis'] === 'tetap') throw new HttpError(422, 'Pos operasional dan pembangunan tidak bisa ditutup.');
+    $menunggu = q('SELECT t.*, p.status AS apv_status, p.jumlah AS apv_jumlah FROM transaksi t LEFT JOIN persetujuan p ON p.transaksi_id = t.id
+                   WHERE t.pos = ? AND t.perlu_persetujuan = 1', [$kode])->fetchAll();
+    foreach ($menunggu as $t) {
+        if (status_trx($t) === 'menunggu') throw new HttpError(422, 'Masih ada pengeluaran program ini yang menunggu persetujuan ketua. Selesaikan dulu sebelum menutup.');
+    }
+    $saldo = saldo_pos_per_akun($kode);
+    $sisa = array_sum($saldo);
+    $tujuan = str_in('tujuan', 30);
+    $catatan = str_in('catatan', 500);
+    if ($saldo) {
+        if (!$tujuan) throw new HttpError(422, 'Pilih pos tujuan untuk sisa dana program.');
+        if ($tujuan === $kode) throw new HttpError(422, 'Pos tujuan tidak boleh program itu sendiri.');
+        pos_aktif($tujuan);
+    }
+    $tgl = date('Y-m-d');
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        // Nolkan saldo program di tiap akun: sisa (+) dialihkan ke pos tujuan,
+        // kekurangan (-) di suatu akun ditutup dari pos tujuan di akun yang sama.
+        foreach ($saldo as $akunId => $v) {
+            if ($v > 0) {
+                q('INSERT INTO transaksi (tgl, jenis, pos, akun_id, pos_ke, akun_ke_id, jumlah, ket, dibuat_oleh) VALUES (?,?,?,?,?,?,?,?,?)',
+                    [$tgl, 'pindah', $kode, $akunId, $tujuan, $akunId, $v, 'Pengalihan sisa dana ' . $p['nama'] . ' (penutupan program)', $u['id']]);
+            } else {
+                q('INSERT INTO transaksi (tgl, jenis, pos, akun_id, pos_ke, akun_ke_id, jumlah, ket, dibuat_oleh) VALUES (?,?,?,?,?,?,?,?,?)',
+                    [$tgl, 'pindah', $tujuan, $akunId, $kode, $akunId, -$v, 'Penutup kekurangan dana ' . $p['nama'] . ' (penutupan program)', $u['id']]);
+            }
+        }
+        q("UPDATE pos SET status = 'ditutup', ditutup_pada = NOW(), ditutup_oleh = ?, catatan_tutup = ? WHERE kode = ?", [$u['id'], $catatan, $kode]);
+        catat_log('program_tutup', null, ['program' => $p['nama'], 'sisa' => $sisa, 'tujuan' => $tujuan]);
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    return ['ok' => true, 'sisa' => $sisa, 'tujuan' => $saldo ? $tujuan : null];
+}
+
+function h_pos_buka(string $kode): array
+{
+    require_role('bendahara');
+    $p = pos_ambil($kode);
+    if ($p['status'] !== 'ditutup') throw new HttpError(422, 'Program ini masih aktif.');
+    q("UPDATE pos SET status = 'aktif', ditutup_pada = NULL, ditutup_oleh = NULL, catatan_tutup = NULL WHERE kode = ?", [$kode]);
+    catat_log('program_buka', null, $p['nama']);
+    return ['ok' => true];
 }

@@ -1,9 +1,9 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { state, muatData, isBendahara } from '../store.js'
+import { state, muatData, isBendahara, posInfo } from '../store.js'
 import { api } from '../api.js'
-import { POS, rp, fTgl, fTglPendek, uraian, namaAkun, dihitung } from '../laporan.js'
+import { POS, WARNA, rp, fTgl, fTglPendek, uraian, namaAkun, dihitung } from '../laporan.js'
 import StatusTag from './StatusTag.vue'
 import Lightbox from './Lightbox.vue'
 import Icon from './Icon.vue'
@@ -17,6 +17,8 @@ const err = ref('')
 const dana = (t) => (t.jenis === 'pindah' && t.pos !== t.posKe ? 'Antar dana' : POS[t.pos])
 const akunTxt = (t) => (t.jenis === 'pindah' ? `${namaAkun(state.akun, t.akun)} → ${namaAkun(state.akun, t.akunKe)}` : namaAkun(state.akun, t.akun))
 const ikon = (t) => (t.jenis === 'masuk' ? 'in' : t.jenis === 'keluar' ? 'out' : 'swap')
+// Transaksi program yang sudah ditutup terkunci
+const terkunci = (t) => posInfo(t.pos)?.status === 'ditutup' || (t.posKe && posInfo(t.posKe)?.status === 'ditutup')
 const tanda = (t) => (t.jenis === 'masuk' ? '+' : t.jenis === 'keluar' ? '−' : '')
 
 async function hapus(t) {
@@ -34,7 +36,7 @@ async function hapus(t) {
       <tbody>
         <tr v-for="t in rows" :key="t.id">
           <td class="num">{{ fTgl(t.tgl) }}</td>
-          <td>{{ dana(t) }}</td>
+          <td><span class="dn" :title="dana(t)"><i :style="{ background: WARNA[t.pos] }"></i>{{ dana(t) }}</span></td>
           <td><span class="u-row"><span class="u-i" :class="t.jenis"><Icon :n="ikon(t)" :s="15" /></span><span>{{ uraian(t, state.akun) }}<StatusTag :t="t" /></span></span></td>
           <td>{{ akunTxt(t) }}</td>
           <td class="r num in">
@@ -46,7 +48,8 @@ async function hapus(t) {
           </td>
           <td><button v-if="t.bukti.length" class="link k bk" @click="lihat = t"><Icon n="image" :s="15" />{{ t.bukti.length }}</button></td>
           <td v-if="isBendahara()" class="r" style="white-space:nowrap">
-            <template v-if="konfirmasi === t.id">
+            <span v-if="terkunci(t)" class="mute small lk" title="Program sudah ditutup"><Icon n="lock" :s="14" />Terkunci</span>
+            <template v-else-if="konfirmasi === t.id">
               <button class="link" @click="hapus(t)">Ya, hapus</button><button class="link k" @click="konfirmasi = null">Batal</button>
             </template>
             <template v-else>
@@ -74,7 +77,8 @@ async function hapus(t) {
           <StatusTag v-if="t.status !== 'ok'" :t="t" class="m-tag" />
           <button v-if="t.bukti.length" class="chipb" @click="lihat = t"><Icon n="image" :s="15" />Bukti ({{ t.bukti.length }})</button>
           <span class="sp"></span>
-          <template v-if="isBendahara()">
+          <span v-if="isBendahara() && terkunci(t)" class="mute small lk"><Icon n="lock" :s="14" />Terkunci</span>
+          <template v-else-if="isBendahara()">
             <template v-if="konfirmasi === t.id">
               <button class="chipb danger" @click="hapus(t)">Ya, hapus</button><button class="chipb" @click="konfirmasi = null">Batal</button>
             </template>
@@ -98,6 +102,9 @@ async function hapus(t) {
 .u-i.lg{width:40px;height:40px;border-radius:12px}
 .u-i.masuk{background:var(--in-soft);color:var(--in)}.u-i.keluar{background:var(--out-soft);color:var(--out)}.u-i.pindah{background:var(--surface-2);color:var(--mute)}
 .bk{gap:5px}
+.lk{display:inline-flex;align-items:center;gap:4px}
+.dn{display:inline-flex;align-items:center;gap:7px;max-width:170px}.dn i{flex:none;width:8px;height:8px;border-radius:50%}
+.desk td:nth-child(2){max-width:180px}
 .mob{display:none;list-style:none;margin:0;padding:0}
 @media(max-width:640px){
   .tt{padding:4px 14px}

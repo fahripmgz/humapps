@@ -1,6 +1,12 @@
 // Perhitungan saldo dan rekap. Semua jumlah dalam rupiah (bilangan bulat).
+import { reactive } from 'vue'
 
-export const POS = { ops: 'Operasional', bang: 'Pembangunan' }
+// Nama dan warna pos dana, diisi dari server (pos tetap + program kegiatan)
+export const POS = reactive({ ops: 'Operasional', bang: 'Pembangunan' })
+export const WARNA = reactive({ ops: '#0d7680', bang: '#a3123f' })
+export function setPos(list) {
+  for (const p of list) { POS[p.kode] = p.nama; WARNA[p.kode] = p.warna || '#5d6b66' }
+}
 export const JENIS = { masuk: 'Pemasukan', keluar: 'Pengeluaran', pindah: 'Pindah dana' }
 export const KATEGORI = {
   masuk: {
@@ -12,6 +18,15 @@ export const KATEGORI = {
     bang: ['Material', 'Upah tukang', 'Sewa alat', 'Desain/perizinan', 'Lainnya'],
   },
 }
+const KATEGORI_PROGRAM = { masuk: ['Saldo awal', 'Donasi', 'Donasi transfer', 'Kotak amal', 'Infaq', 'Lainnya'], keluar: ['Lainnya'] }
+/** Saran kategori untuk jenis + pos. Program memakai nama alokasinya sebagai kategori pengeluaran. */
+export function kategoriUntuk(jenis, pos, alokasi = []) {
+  if (jenis === 'pindah') return []
+  if (KATEGORI[jenis][pos]) return KATEGORI[jenis][pos]
+  return jenis === 'keluar' ? [...alokasi.map((a) => a.nama), 'Lainnya'] : KATEGORI_PROGRAM.masuk
+}
+/** Transfer otomatis yang dibuat saat program ditutup. */
+export const isPenutupan = (t) => t.jenis === 'pindah' && /\(penutupan program\)$/.test(t.ket || '')
 export const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -60,25 +75,59 @@ export function rekap(trx, p, m) {
     if (t.jenis === 'masuk' && t.pos === p) add(inK, t.kategori || 'Lainnya', j)
     else if (t.jenis === 'keluar' && t.pos === p) add(outK, t.kategori || 'Lainnya', j)
     else if (t.jenis === 'pindah' && t.pos !== t.posKe) {
-      if (t.posKe === p) add(inK, 'Dari dana ' + POS[t.pos].toLowerCase(), j)
-      if (t.pos === p) add(outK, 'Ke dana ' + POS[t.posKe].toLowerCase(), j)
+      const nm = (k) => (k === 'ops' || k === 'bang' ? 'dana ' + POS[k].toLowerCase() : POS[k])
+      if (isPenutupan(t)) {
+        const sisa = String(t.ket).startsWith('Pengalihan')
+        if (t.posKe === p) add(inK, sisa ? 'Sisa dana ' + POS[t.pos] : 'Penutup kekurangan dari ' + nm(t.pos), j)
+        if (t.pos === p) add(outK, sisa ? 'Sisa dialihkan ke ' + nm(t.posKe) : 'Penutup kekurangan ' + POS[t.posKe], j)
+      } else {
+        if (t.posKe === p) add(inK, 'Dari ' + nm(t.pos), j)
+        if (t.pos === p) add(outK, 'Ke ' + nm(t.posKe), j)
+      }
     }
   }
   const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0)
   return { awal, akhir, inK, outK, ti: sum(inK), to: sum(outK) }
 }
 
-/** Dana pembangunan: terkumpul (masuk + pindahan bersih) dan terpakai. */
-export function statPembangunan(trx) {
-  let kum = 0, pakai = 0
+/**
+ * Statistik satu pos: dana terkumpul (pemasukan + pindahan dari pos lain), terpakai (pengeluaran),
+ * dialihkan (pindah ke pos lain), dan saldo. Transfer penutupan program dihitung terpisah.
+ */
+export function statPos(trx, kode) {
+  const r = { masuk: 0, pindahMasuk: 0, pakai: 0, dialihkan: 0, penutupan: 0, donasi: 0 }
   for (const t of trx) {
     if (!dihitung(t)) continue
     const j = +t.jumlah
-    if (t.jenis === 'masuk' && t.pos === 'bang') kum += j
-    if (t.jenis === 'pindah' && t.pos !== t.posKe) { if (t.posKe === 'bang') kum += j; if (t.pos === 'bang') kum -= j }
-    if (t.jenis === 'keluar' && t.pos === 'bang') pakai += j
+    if (t.jenis === 'masuk' && t.pos === kode) { r.masuk += j; if (t.kategori !== 'Saldo awal') r.donasi++ }
+    else if (t.jenis === 'keluar' && t.pos === kode) r.pakai += j
+    else if (t.jenis === 'pindah' && t.pos !== t.posKe) {
+      if (isPenutupan(t)) {
+        // Pengalihan sisa: program -> tujuan. Penutup kekurangan: tujuan -> program.
+        if (String(t.ket).startsWith('Pengalihan')) { if (t.pos === kode) r.penutupan += j; if (t.posKe === kode) r.pindahMasuk += j }
+        else { if (t.posKe === kode) r.penutupan -= j; if (t.pos === kode) r.dialihkan += j }
+        continue
+      }
+      if (t.posKe === kode) r.pindahMasuk += j
+      if (t.pos === kode) r.dialihkan += j
+    }
   }
-  return { kum, pakai }
+  r.kum = r.masuk + r.pindahMasuk
+  r.saldo = saldo(trx, (p) => p === kode)
+  return r
+}
+/** Kompatibel: dana pembangunan terkumpul (bersih) dan terpakai. */
+export function statPembangunan(trx) { const r = statPos(trx, 'bang'); return { kum: r.kum - r.dialihkan, pakai: r.pakai } }
+
+/** Realisasi alokasi: total pengeluaran per id alokasi di satu pos, plus yang tanpa alokasi. */
+export function realisasiAlokasi(trx, kode) {
+  const per = {}; let tanpa = 0
+  for (const t of trx) {
+    if (t.jenis !== 'keluar' || t.pos !== kode || !dihitung(t)) continue
+    if (t.alokasi) per[t.alokasi] = (per[t.alokasi] || 0) + t.jumlah
+    else tanpa += t.jumlah
+  }
+  return { per, tanpa }
 }
 
 /** Ringkasan n bulan terakhir: pemasukan (tanpa saldo awal), pengeluaran, dan saldo akhir tiap dana. */
@@ -93,8 +142,9 @@ export function seriBulanan(trx, n = 6) {
       if (t.jenis === 'masuk' && t.kategori !== 'Saldo awal') masuk += t.jumlah
       if (t.jenis === 'keluar') keluar += t.jumlah
     }
-    out.push({ m, label: BULAN[d.getMonth()].slice(0, 3), masuk, keluar,
-      ops: saldo(trx, (p) => p === 'ops', nextM(m)), bang: saldo(trx, (p) => p === 'bang', nextM(m)) })
+    const sp = {}
+    for (const t of trx) { if (t.tgl < nextM(m)) for (const [p, , dd] of efek(t)) sp[p] = (sp[p] || 0) + dd }
+    out.push({ m, label: BULAN[d.getMonth()].slice(0, 3), masuk, keluar, saldo: sp, ops: sp.ops || 0, bang: sp.bang || 0 })
   }
   return out
 }
@@ -113,6 +163,11 @@ export function kategoriKeluar(trx, awalan = '', pos = '') {
 export function namaAkun(akun, id) { return akun.find((a) => a.id === id)?.nama || '(akun dihapus)' }
 
 export function uraian(t, akun) {
+  if (isPenutupan(t)) {
+    return String(t.ket).startsWith('Pengalihan')
+      ? `Penutupan ${POS[t.pos]}: sisa dana dialihkan ke ${POS[t.posKe]}`
+      : `Penutupan ${POS[t.posKe]}: kekurangan ditutup dari ${POS[t.pos]}`
+  }
   if (t.jenis === 'pindah') {
     const arah = t.pos !== t.posKe ? `${POS[t.pos]} → ${POS[t.posKe]}` : `${namaAkun(akun, t.akun)} → ${namaAkun(akun, t.akunKe)}`
     return 'Pindah: ' + arah + (t.ket ? ' · ' + t.ket : '')
@@ -122,14 +177,21 @@ export function uraian(t, akun) {
 
 export function laporanTeks(st) {
   const { trx, akun, pengaturan: s } = st
+  const pos = (st.pos || []).filter((p) => p.status === 'aktif')
   const m = bulanIni()
-  const L = [`*Laporan Kas${s.nama ? ' ' + s.nama : ''}*`, `Per ${fTgl(today())}`, '',
-    `Dana operasional: ${rp(saldo(trx, (p) => p === 'ops'))}`,
-    `Dana pembangunan: ${rp(saldo(trx, (p) => p === 'bang'))}`]
-  const { kum } = statPembangunan(trx)
-  if (s.target > 0) L.push(`Terkumpul untuk pembangunan: ${rp(kum)} dari target ${rp(s.target)} (${Math.min(100, kum / s.target * 100).toFixed(0)}%)`)
+  const L = [`*Laporan Kas${s.nama ? ' ' + s.nama : ''}*`, `Per ${fTgl(today())}`, '']
+  for (const p of pos) {
+    L.push(`${p.jenis === 'tetap' ? 'Dana ' + p.nama.toLowerCase() : p.nama}: ${rp(saldo(trx, (x) => x === p.kode))}`)
+    if (p.target > 0) {
+      const k = p.kode === 'bang' ? statPembangunan(trx).kum : statPos(trx, p.kode).kum
+      L.push(`   terkumpul ${rp(k)} dari target ${rp(p.target)} (${Math.min(100, k / p.target * 100).toFixed(0)}%)`)
+    }
+  }
   L.push(`*Total: ${rp(saldo(trx))}*`, '', `_Rincian ${fBln(m)}_`)
-  for (const p of ['ops', 'bang']) { const r = rekap(trx, p, m); L.push(`${POS[p]}: masuk ${rp(r.ti)}, keluar ${rp(r.to)}`) }
+  for (const p of pos) {
+    const r = rekap(trx, p.kode, m)
+    if (p.jenis === 'tetap' || r.ti || r.to) L.push(`${p.nama}: masuk ${rp(r.ti)}, keluar ${rp(r.to)}`)
+  }
   if (akun.length) {
     L.push('', '_Posisi per akun_')
     for (const a of akun) L.push(`${a.nama}: ${rp(saldo(trx, (p, x) => x === a.id))}`)

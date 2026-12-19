@@ -115,10 +115,90 @@ function enum_in(string $key, array $allowed, bool $required = true): ?string
     return $v;
 }
 
+/* ---------------- Migrasi skema otomatis ---------------- */
+
+const DB_VERSI = 2;
+
+function kolom_ada(string $tabel, string $kolom): bool
+{
+    return (bool)q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$tabel, $kolom])->fetchColumn();
+}
+
+function fk_ada(string $tabel, string $nama): bool
+{
+    return (bool)q('SELECT 1 FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ? AND CONSTRAINT_TYPE = "FOREIGN KEY"', [$tabel, $nama])->fetchColumn();
+}
+
+/**
+ * Menaikkan struktur database lama ke versi terbaru secara otomatis.
+ * Aman dijalankan berulang; dikunci agar dua permintaan tidak bermigrasi bersamaan.
+ */
+function pastikan_skema(): void
+{
+    try {
+        $v = (int)(q("SELECT v FROM pengaturan WHERE k = 'db_versi'")->fetchColumn() ?: 1);
+    } catch (PDOException $e) {
+        throw new HttpError(500, 'Tabel database belum ada. Import database/schema.sql terlebih dahulu.');
+    }
+    if ($v >= DB_VERSI) return;
+    if (!(int)q("SELECT GET_LOCK('kas_migrasi', 30)")->fetchColumn()) throw new HttpError(503, 'Database sedang diperbarui, coba lagi sebentar.');
+    try {
+        $v = (int)(q("SELECT v FROM pengaturan WHERE k = 'db_versi'")->fetchColumn() ?: 1);
+        if ($v < 2) migrasi_v2();
+    } finally {
+        q("SELECT RELEASE_LOCK('kas_migrasi')");
+    }
+}
+
+/** v2: pos dana dinamis (program/kegiatan) dan rencana alokasi. */
+function migrasi_v2(): void
+{
+    $pdo = db();
+    $pdo->exec("CREATE TABLE IF NOT EXISTS pos (
+        kode        VARCHAR(30) PRIMARY KEY,
+        nama        VARCHAR(100) NOT NULL,
+        jenis       ENUM('tetap','kegiatan') NOT NULL DEFAULT 'kegiatan',
+        deskripsi   VARCHAR(500) NULL,
+        target      BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        mulai       DATE NULL,
+        selesai     DATE NULL,
+        warna       VARCHAR(7) NULL,
+        status      ENUM('aktif','ditutup') NOT NULL DEFAULT 'aktif',
+        ditutup_pada DATETIME NULL,
+        ditutup_oleh INT UNSIGNED NULL,
+        catatan_tutup VARCHAR(500) NULL,
+        urut        INT NOT NULL DEFAULT 0,
+        dibuat      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $target = (int)(q("SELECT v FROM pengaturan WHERE k = 'target'")->fetchColumn() ?: 0);
+    q("INSERT IGNORE INTO pos (kode, nama, jenis, deskripsi, target, warna, urut) VALUES
+        ('ops', 'Operasional', 'tetap', 'Listrik, air, kebersihan, honor petugas, dan kegiatan rutin', 0, '#0d7680', 1),
+        ('bang', 'Pembangunan', 'tetap', 'Pembangunan dan renovasi gedung', ?, '#a3123f', 2)", [$target]);
+    $pdo->exec("CREATE TABLE IF NOT EXISTS alokasi (
+        id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        pos_kode    VARCHAR(30) NOT NULL,
+        nama        VARCHAR(100) NOT NULL,
+        jumlah      BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        keterangan  VARCHAR(300) NULL,
+        urut        INT NOT NULL DEFAULT 0,
+        KEY idx_pos (pos_kode),
+        CONSTRAINT fk_alokasi_pos FOREIGN KEY (pos_kode) REFERENCES pos(kode) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // Kolom pos di transaksi: dari ENUM tetap menjadi kode pos dinamis
+    $pdo->exec("ALTER TABLE transaksi MODIFY pos VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                       MODIFY pos_ke VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL");
+    if (!kolom_ada('transaksi', 'alokasi_id')) $pdo->exec('ALTER TABLE transaksi ADD COLUMN alokasi_id INT UNSIGNED NULL AFTER kategori');
+    if (!fk_ada('transaksi', 'fk_trx_pos'))     $pdo->exec('ALTER TABLE transaksi ADD CONSTRAINT fk_trx_pos FOREIGN KEY (pos) REFERENCES pos(kode)');
+    if (!fk_ada('transaksi', 'fk_trx_pos_ke'))  $pdo->exec('ALTER TABLE transaksi ADD CONSTRAINT fk_trx_pos_ke FOREIGN KEY (pos_ke) REFERENCES pos(kode)');
+    if (!fk_ada('transaksi', 'fk_trx_alokasi')) $pdo->exec('ALTER TABLE transaksi ADD CONSTRAINT fk_trx_alokasi FOREIGN KEY (alokasi_id) REFERENCES alokasi(id) ON DELETE SET NULL');
+    q("REPLACE INTO pengaturan (k, v) VALUES ('db_versi', '2')");
+}
+
 function settings(): array
 {
     $out = ['nama' => '', 'target' => 0, 'persetujuan' => false, 'batas' => 0, 'publik' => true];
     foreach (q('SELECT k, v FROM pengaturan')->fetchAll() as $r) {
+        if ($r['k'] === 'db_versi') continue;
         $out[$r['k']] = $r['v'];
     }
     $out['target']      = (int)$out['target'];

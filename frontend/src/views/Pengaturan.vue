@@ -60,7 +60,7 @@ const log = ref([])
 const AKSI = { setup: 'Menyiapkan aplikasi', akun_tambah: 'Menambah akun', akun_ubah: 'Mengubah akun', akun_hapus: 'Menghapus akun',
   trx_tambah: 'Mencatat transaksi', trx_ubah: 'Mengubah transaksi', trx_hapus: 'Menghapus transaksi',
   persetujuan_setuju: 'Menyetujui pengeluaran', persetujuan_tolak: 'Menolak pengeluaran', persetujuan_batal: 'Membatalkan keputusan',
-  pengaturan: 'Mengubah pengaturan', pengguna_tambah: 'Menambah pengguna', pengguna_ubah: 'Mengubah pengguna', ganti_password: 'Mengganti kata sandi' }
+  pengaturan: 'Mengubah pengaturan', program_tambah: 'Membuat program', program_ubah: 'Mengubah program', program_hapus: 'Menghapus program', program_tutup: 'Menutup program', program_buka: 'Membuka kembali program', pengguna_tambah: 'Menambah pengguna', pengguna_ubah: 'Mengubah pengguna', ganti_password: 'Mengganti kata sandi' }
 async function muatLog() { try { log.value = await api.get('/log') } catch { /* abaikan */ } }
 
 onMounted(() => { muatPengguna(); muatLog() })
@@ -88,7 +88,7 @@ onMounted(() => { muatPengguna(); muatLog() })
     <h2 class="sec">Pengaturan</h2>
     <form class="f" @submit.prevent="simpanSet" @input="ubah = true">
       <label>Nama lembaga<input v-model="s.nama" placeholder="Contoh: Masjid Al-Ikhlas" maxlength="150"></label>
-      <label>Target dana pembangunan (Rp)<input :value="s.target" inputmode="numeric" placeholder="0" @input="s.target = formatAngka(angka($event.target.value))"></label>
+      <p class="mute small" style="margin:0;align-self:end">Target dana pembangunan dan program diatur di menu <RouterLink to="/program/bang">Program</RouterLink>.</p>
       <label class="full chk"><input v-model="s.publik" type="checkbox"> Laporan bisa dilihat publik tanpa login</label>
       <label class="full chk"><input v-model="s.persetujuan" type="checkbox"> Pengeluaran perlu persetujuan ketua</label>
       <label v-if="s.persetujuan">Hanya untuk pengeluaran mulai dari (Rp)<input :value="s.batas" inputmode="numeric" placeholder="0 = semua pengeluaran" @input="s.batas = formatAngka(angka($event.target.value))"></label>
