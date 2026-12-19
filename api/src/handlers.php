@@ -1,0 +1,432 @@
+<?php
+declare(strict_types=1);
+
+const POS   = ['ops', 'bang'];
+const JENIS = ['masuk', 'keluar', 'pindah'];
+const MIME_BUKTI = [
+    'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', 'application/pdf' => 'pdf',
+];
+
+/* ---------------- Sesi ---------------- */
+
+function h_me(): array
+{
+    $perluSetup = (int)q('SELECT COUNT(*) FROM pengguna')->fetchColumn() === 0;
+    return ['user' => current_user(), 'perlu_setup' => $perluSetup];
+}
+
+function h_setup(): array
+{
+    if ((int)q('SELECT COUNT(*) FROM pengguna')->fetchColumn() > 0) {
+        throw new HttpError(403, 'Aplikasi sudah disiapkan.');
+    }
+    $nama = str_in('nama', 100, true);
+    $username = strtolower(str_in('username', 50, true));
+    $pass = (string)(input()['password'] ?? '');
+    validasi_username($username);
+    validasi_password($pass);
+    q('INSERT INTO pengguna (nama, username, password_hash, peran) VALUES (?,?,?,?)',
+        [$nama, $username, password_hash($pass, PASSWORD_DEFAULT), 'bendahara']);
+    session_regenerate_id(true);
+    $_SESSION['uid'] = (int)db()->lastInsertId();
+    catat_log('setup', $_SESSION['uid']);
+    return h_me();
+}
+
+function h_login(): array
+{
+    $username = strtolower(str_in('username', 50, true));
+    $pass = (string)(input()['password'] ?? '');
+    $_SESSION['gagal'] = $_SESSION['gagal'] ?? 0;
+    if ($_SESSION['gagal'] >= 5 && (time() - ($_SESSION['gagal_t'] ?? 0)) < 300) {
+        throw new HttpError(429, 'Terlalu banyak percobaan. Coba lagi 5 menit lagi.');
+    }
+    $u = q('SELECT id, password_hash, aktif FROM pengguna WHERE username = ?', [$username])->fetch();
+    if (!$u || !$u['aktif'] || !password_verify($pass, $u['password_hash'])) {
+        $_SESSION['gagal']++;
+        $_SESSION['gagal_t'] = time();
+        usleep(400000);
+        throw new HttpError(401, 'Username atau kata sandi salah.');
+    }
+    session_regenerate_id(true);
+    $_SESSION = ['uid' => (int)$u['id']];
+    return h_me();
+}
+
+function h_logout(): array
+{
+    $_SESSION = [];
+    session_destroy();
+    return ['ok' => true];
+}
+
+function h_ganti_password(): array
+{
+    $u = require_role();
+    $lama = (string)(input()['lama'] ?? '');
+    $baru = (string)(input()['baru'] ?? '');
+    $hash = q('SELECT password_hash FROM pengguna WHERE id = ?', [$u['id']])->fetchColumn();
+    if (!password_verify($lama, $hash)) throw new HttpError(422, 'Kata sandi lama salah.');
+    validasi_password($baru);
+    q('UPDATE pengguna SET password_hash = ? WHERE id = ?', [password_hash($baru, PASSWORD_DEFAULT), $u['id']]);
+    catat_log('ganti_password', $u['id']);
+    return ['ok' => true];
+}
+
+function validasi_username(string $u): void
+{
+    if (!preg_match('/^[a-z0-9._-]{3,50}$/', $u)) {
+        throw new HttpError(422, 'Username 3–50 karakter: huruf kecil, angka, titik, garis bawah atau strip.');
+    }
+}
+
+function validasi_password(string $p): void
+{
+    if (strlen($p) < 8) throw new HttpError(422, 'Kata sandi minimal 8 karakter.');
+}
+
+/* ---------------- Data laporan ---------------- */
+
+function status_trx(array $t): string
+{
+    if (!(int)$t['perlu_persetujuan']) return 'ok';
+    if ($t['apv_status'] === null || (int)$t['apv_jumlah'] !== (int)$t['jumlah']) return 'menunggu';
+    return $t['apv_status'];
+}
+
+function h_data(): array
+{
+    require_read();
+    $akun = q('SELECT id, nama, jenis FROM akun ORDER BY urut, id')->fetchAll();
+    $rows = q('SELECT t.*, p.status AS apv_status, p.jumlah AS apv_jumlah, p.catatan AS apv_catatan,
+                      p.dibuat AS apv_at, u.nama AS apv_oleh
+               FROM transaksi t
+               LEFT JOIN persetujuan p ON p.transaksi_id = t.id
+               LEFT JOIN pengguna u ON u.id = p.oleh
+               ORDER BY t.tgl DESC, t.id DESC')->fetchAll();
+    $bukti = [];
+    foreach (q('SELECT id, transaksi_id, mime FROM bukti ORDER BY id')->fetchAll() as $b) {
+        $bukti[(int)$b['transaksi_id']][] = ['id' => (int)$b['id'], 'tipe' => $b['mime'] === 'application/pdf' ? 'pdf' : 'img'];
+    }
+    $trx = array_map(function ($t) use ($bukti) {
+        $id = (int)$t['id'];
+        return [
+            'id'       => $id,
+            'tgl'      => $t['tgl'],
+            'jenis'    => $t['jenis'],
+            'pos'      => $t['pos'],
+            'akun'     => (int)$t['akun_id'],
+            'posKe'    => $t['pos_ke'],
+            'akunKe'   => $t['akun_ke_id'] === null ? null : (int)$t['akun_ke_id'],
+            'kategori' => $t['kategori'],
+            'jumlah'   => (int)$t['jumlah'],
+            'ket'      => $t['ket'],
+            'perlu'    => (bool)(int)$t['perlu_persetujuan'],
+            'status'   => status_trx($t),
+            'apv'      => $t['apv_status'] === null ? null : [
+                'status' => $t['apv_status'], 'jumlah' => (int)$t['apv_jumlah'],
+                'oleh' => $t['apv_oleh'], 'at' => $t['apv_at'], 'catatan' => $t['apv_catatan'],
+            ],
+            'bukti'    => $bukti[$id] ?? [],
+        ];
+    }, $rows);
+    foreach ($akun as &$a) $a['id'] = (int)$a['id'];
+    return ['pengaturan' => settings(), 'akun' => $akun, 'transaksi' => $trx];
+}
+
+/* ---------------- Akun kas ---------------- */
+
+function h_akun_tambah(): array
+{
+    require_role('bendahara');
+    $nama = str_in('nama', 100, true);
+    $jenis = enum_in('jenis', ['tunai', 'bank']);
+    $urut = (int)q('SELECT COALESCE(MAX(urut),0)+1 FROM akun')->fetchColumn();
+    q('INSERT INTO akun (nama, jenis, urut) VALUES (?,?,?)', [$nama, $jenis, $urut]);
+    $id = (int)db()->lastInsertId();
+    catat_log('akun_tambah', $id, $nama);
+    return ['id' => $id];
+}
+
+function h_akun_ubah(int $id): array
+{
+    require_role('bendahara');
+    $nama = str_in('nama', 100, true);
+    $jenis = enum_in('jenis', ['tunai', 'bank']);
+    q('UPDATE akun SET nama = ?, jenis = ? WHERE id = ?', [$nama, $jenis, $id]);
+    catat_log('akun_ubah', $id, $nama);
+    return ['ok' => true];
+}
+
+function h_akun_hapus(int $id): array
+{
+    require_role('bendahara');
+    $dipakai = (int)q('SELECT COUNT(*) FROM transaksi WHERE akun_id = ? OR akun_ke_id = ?', [$id, $id])->fetchColumn();
+    if ($dipakai) throw new HttpError(409, 'Akun ini sudah dipakai di transaksi, jadi tidak bisa dihapus.');
+    q('DELETE FROM akun WHERE id = ?', [$id]);
+    catat_log('akun_hapus', $id);
+    return ['ok' => true];
+}
+
+/* ---------------- Transaksi ---------------- */
+
+function h_trx_simpan(?int $id = null): array
+{
+    $u = require_role('bendahara');
+    $lama = null;
+    if ($id !== null) {
+        $lama = q('SELECT * FROM transaksi WHERE id = ?', [$id])->fetch();
+        if (!$lama) throw new HttpError(404, 'Transaksi tidak ditemukan.');
+    }
+    $tgl = str_in('tgl', 10, true);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl) || !checkdate((int)substr($tgl, 5, 2), (int)substr($tgl, 8, 2), (int)substr($tgl, 0, 4))) {
+        throw new HttpError(422, 'Tanggal tidak valid.');
+    }
+    $jenis = enum_in('jenis', JENIS);
+    $pos = enum_in('pos', POS);
+    $akunId = int_in('akun', true);
+    $jumlah = int_in('jumlah', true);
+    if ($jumlah <= 0) throw new HttpError(422, 'Jumlah harus lebih dari 0.');
+    $ket = str_in('ket', 500);
+    $kategori = null; $posKe = null; $akunKe = null;
+    if ($jenis === 'pindah') {
+        $posKe = enum_in('posKe', POS);
+        $akunKe = int_in('akunKe', true);
+        if ($posKe === $pos && $akunKe === $akunId) throw new HttpError(422, 'Asal dan tujuan tidak boleh sama.');
+    } else {
+        $kategori = str_in('kategori', 100) ?? 'Lainnya';
+    }
+    foreach (array_filter([$akunId, $akunKe]) as $a) {
+        if (!q('SELECT 1 FROM akun WHERE id = ?', [$a])->fetchColumn()) throw new HttpError(422, 'Akun tidak ditemukan.');
+    }
+    $s = settings();
+    $perlu = $jenis === 'keluar' && (
+        ($s['persetujuan'] && $jumlah >= $s['batas']) || ($lama && (int)$lama['perlu_persetujuan'])
+    );
+
+    $files = cek_upload();
+    $pdo = db();
+    $pdo->beginTransaction();
+    $tersimpan = [];
+    try {
+        if ($id === null) {
+            q('INSERT INTO transaksi (tgl, jenis, pos, akun_id, pos_ke, akun_ke_id, kategori, jumlah, ket, perlu_persetujuan, dibuat_oleh)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                [$tgl, $jenis, $pos, $akunId, $posKe, $akunKe, $kategori, $jumlah, $ket, (int)$perlu, $u['id']]);
+            $id = (int)$pdo->lastInsertId();
+            catat_log('trx_tambah', $id, compact('tgl', 'jenis', 'pos', 'jumlah', 'kategori', 'ket'));
+        } else {
+            q('UPDATE transaksi SET tgl=?, jenis=?, pos=?, akun_id=?, pos_ke=?, akun_ke_id=?, kategori=?, jumlah=?, ket=?, perlu_persetujuan=? WHERE id=?',
+                [$tgl, $jenis, $pos, $akunId, $posKe, $akunKe, $kategori, $jumlah, $ket, (int)$perlu, $id]);
+            catat_log('trx_ubah', $id, ['sebelum' => ['tgl' => $lama['tgl'], 'jumlah' => (int)$lama['jumlah'], 'ket' => $lama['ket']],
+                'sesudah' => compact('tgl', 'jenis', 'pos', 'jumlah', 'kategori', 'ket')]);
+        }
+        // Lepas bukti yang dihapus dari form
+        $hapus = input()['hapus_bukti'] ?? [];
+        $hapus = is_array($hapus) ? array_map('intval', $hapus) : [];
+        foreach ($hapus as $bid) {
+            $b = q('SELECT file FROM bukti WHERE id = ? AND transaksi_id = ?', [$bid, $id])->fetch();
+            if ($b) {
+                q('DELETE FROM bukti WHERE id = ?', [$bid]);
+                @unlink(upload_dir() . '/' . $b['file']);
+            }
+        }
+        foreach ($files as $f) {
+            $nama = simpan_file($f);
+            $tersimpan[] = $nama['file'];
+            q('INSERT INTO bukti (transaksi_id, file, mime, ukuran, nama_asli) VALUES (?,?,?,?,?)',
+                [$id, $nama['file'], $nama['mime'], $nama['ukuran'], mb_substr($f['name'], 0, 255)]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        foreach ($tersimpan as $f) @unlink(upload_dir() . '/' . $f);
+        throw $e;
+    }
+    return ['id' => $id, 'perlu' => $perlu];
+}
+
+function h_trx_hapus(int $id): array
+{
+    require_role('bendahara');
+    $t = q('SELECT tgl, jumlah, ket FROM transaksi WHERE id = ?', [$id])->fetch();
+    if (!$t) throw new HttpError(404, 'Transaksi tidak ditemukan.');
+    $files = q('SELECT file FROM bukti WHERE transaksi_id = ?', [$id])->fetchAll(PDO::FETCH_COLUMN);
+    q('DELETE FROM transaksi WHERE id = ?', [$id]);
+    foreach ($files as $f) @unlink(upload_dir() . '/' . $f);
+    catat_log('trx_hapus', $id, $t);
+    return ['ok' => true];
+}
+
+/* ---------------- Bukti (foto / PDF) ---------------- */
+
+function upload_dir(): string
+{
+    $dir = config()['upload_dir'];
+    if (!is_dir($dir) && !mkdir($dir, 0775, true)) throw new HttpError(500, 'Folder upload tidak bisa dibuat.');
+    return rtrim($dir, '/');
+}
+
+/** Ambil dan periksa file dari $_FILES['bukti'] (boleh banyak). */
+function cek_upload(): array
+{
+    if (empty($_FILES['bukti'])) return [];
+    $F = $_FILES['bukti'];
+    $n = is_array($F['name']) ? count($F['name']) : 1;
+    $max = (int)(config()['max_upload_mb'] ?? 10) * 1024 * 1024;
+    $out = [];
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    for ($i = 0; $i < $n; $i++) {
+        $f = [
+            'name' => is_array($F['name']) ? $F['name'][$i] : $F['name'],
+            'tmp'  => is_array($F['tmp_name']) ? $F['tmp_name'][$i] : $F['tmp_name'],
+            'err'  => is_array($F['error']) ? $F['error'][$i] : $F['error'],
+            'size' => is_array($F['size']) ? $F['size'][$i] : $F['size'],
+        ];
+        if ($f['err'] === UPLOAD_ERR_NO_FILE) continue;
+        if ($f['err'] !== UPLOAD_ERR_OK) throw new HttpError(422, 'Gagal mengunggah ' . $f['name'] . '. Mungkin ukurannya terlalu besar.');
+        if ($f['size'] > $max) throw new HttpError(422, $f['name'] . ' melebihi batas ' . ($max / 1048576) . ' MB.');
+        $mime = $finfo->file($f['tmp']);
+        if (!isset(MIME_BUKTI[$mime])) throw new HttpError(422, $f['name'] . ' bukan foto (JPG/PNG/WEBP) atau PDF.');
+        $f['mime'] = $mime;
+        $out[] = $f;
+    }
+    if (count($out) > 10) throw new HttpError(422, 'Maksimal 10 file bukti sekali simpan.');
+    return $out;
+}
+
+/** Simpan file; foto besar diperkecil ke sisi terpanjang 1600 px jika GD tersedia. */
+function simpan_file(array $f): array
+{
+    $dir = upload_dir();
+    $mime = $f['mime'];
+    $base = bin2hex(random_bytes(12));
+    if (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) && function_exists('imagecreatefromstring')) {
+        $img = @imagecreatefromstring((string)file_get_contents($f['tmp']));
+        if ($img) {
+            if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
+                $o = @exif_read_data($f['tmp'])['Orientation'] ?? 1;
+                $img = match ((int)$o) { 3 => imagerotate($img, 180, 0), 6 => imagerotate($img, -90, 0), 8 => imagerotate($img, 90, 0), default => $img };
+            }
+            $w = imagesx($img); $h = imagesy($img);
+            $s = min(1, 1600 / max($w, $h));
+            if ($s < 1 || $mime !== 'image/png') {
+                $nw = (int)round($w * $s); $nh = (int)round($h * $s);
+                $dst = imagecreatetruecolor($nw, $nh);
+                imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+                imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                $file = $base . '.jpg';
+                imagejpeg($dst, "$dir/$file", 82);
+                return ['file' => $file, 'mime' => 'image/jpeg', 'ukuran' => (int)filesize("$dir/$file")];
+            }
+        }
+    }
+    $file = $base . '.' . MIME_BUKTI[$mime];
+    if (!move_uploaded_file($f['tmp'], "$dir/$file") && !copy($f['tmp'], "$dir/$file")) {
+        throw new HttpError(500, 'File tidak bisa disimpan.');
+    }
+    return ['file' => $file, 'mime' => $mime, 'ukuran' => (int)filesize("$dir/$file")];
+}
+
+function h_bukti_lihat(int $id): void
+{
+    require_read();
+    $b = q('SELECT file, mime FROM bukti WHERE id = ?', [$id])->fetch();
+    $path = $b ? upload_dir() . '/' . basename($b['file']) : null;
+    if (!$path || !is_file($path)) throw new HttpError(404, 'Bukti tidak ditemukan.');
+    header('Content-Type: ' . $b['mime']);
+    header('Content-Length: ' . filesize($path));
+    header('Cache-Control: private, max-age=86400');
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Disposition: inline; filename="bukti-' . $id . '.' . (MIME_BUKTI[$b['mime']] ?? 'bin') . '"');
+    readfile($path);
+}
+
+/* ---------------- Persetujuan ---------------- */
+
+function h_putuskan(int $trxId): array
+{
+    $u = require_role('ketua');
+    $status = enum_in('status', ['setuju', 'tolak']);
+    $catatan = str_in('catatan', 500);
+    $t = q('SELECT jumlah, perlu_persetujuan FROM transaksi WHERE id = ?', [$trxId])->fetch();
+    if (!$t) throw new HttpError(404, 'Transaksi tidak ditemukan.');
+    if (!(int)$t['perlu_persetujuan']) throw new HttpError(422, 'Transaksi ini tidak memerlukan persetujuan.');
+    q('REPLACE INTO persetujuan (transaksi_id, status, jumlah, catatan, oleh) VALUES (?,?,?,?,?)',
+        [$trxId, $status, $t['jumlah'], $catatan, $u['id']]);
+    catat_log('persetujuan_' . $status, $trxId, $catatan);
+    return ['ok' => true];
+}
+
+function h_batal_putusan(int $trxId): array
+{
+    require_role('ketua');
+    q('DELETE FROM persetujuan WHERE transaksi_id = ?', [$trxId]);
+    catat_log('persetujuan_batal', $trxId);
+    return ['ok' => true];
+}
+
+/* ---------------- Pengaturan & pengguna ---------------- */
+
+function h_pengaturan(): array
+{
+    require_role('bendahara');
+    $in = input();
+    $nilai = [
+        'nama'        => str_in('nama', 150) ?? '',
+        'target'      => (string)(int_in('target') ?? 0),
+        'persetujuan' => !empty($in['persetujuan']) && $in['persetujuan'] !== 'false' ? '1' : '0',
+        'batas'       => (string)(int_in('batas') ?? 0),
+        'publik'      => !array_key_exists('publik', $in) || (!empty($in['publik']) && $in['publik'] !== 'false') ? '1' : '0',
+    ];
+    foreach ($nilai as $k => $v) q('REPLACE INTO pengaturan (k, v) VALUES (?,?)', [$k, $v]);
+    catat_log('pengaturan', null, $nilai);
+    return settings();
+}
+
+function h_pengguna_list(): array
+{
+    require_role('bendahara');
+    return q('SELECT id, nama, username, peran, aktif, dibuat FROM pengguna ORDER BY id')->fetchAll();
+}
+
+function h_pengguna_tambah(): array
+{
+    require_role('bendahara');
+    $nama = str_in('nama', 100, true);
+    $username = strtolower(str_in('username', 50, true));
+    $peran = enum_in('peran', ['bendahara', 'ketua']);
+    $pass = (string)(input()['password'] ?? '');
+    validasi_username($username);
+    validasi_password($pass);
+    if (q('SELECT 1 FROM pengguna WHERE username = ?', [$username])->fetchColumn()) throw new HttpError(409, 'Username sudah dipakai.');
+    q('INSERT INTO pengguna (nama, username, password_hash, peran) VALUES (?,?,?,?)', [$nama, $username, password_hash($pass, PASSWORD_DEFAULT), $peran]);
+    $id = (int)db()->lastInsertId();
+    catat_log('pengguna_tambah', $id, "$username ($peran)");
+    return ['id' => $id];
+}
+
+function h_pengguna_ubah(int $id): array
+{
+    $me = require_role('bendahara');
+    $nama = str_in('nama', 100, true);
+    $peran = enum_in('peran', ['bendahara', 'ketua']);
+    $aktif = !empty(input()['aktif']) ? 1 : 0;
+    if ($id === $me['id'] && (!$aktif || $peran !== 'bendahara')) throw new HttpError(422, 'Anda tidak bisa menonaktifkan atau menurunkan peran akun sendiri.');
+    q('UPDATE pengguna SET nama = ?, peran = ?, aktif = ? WHERE id = ?', [$nama, $peran, $aktif, $id]);
+    $pass = (string)(input()['password'] ?? '');
+    if ($pass !== '') {
+        validasi_password($pass);
+        q('UPDATE pengguna SET password_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), $id]);
+    }
+    catat_log('pengguna_ubah', $id, compact('nama', 'peran', 'aktif'));
+    return ['ok' => true];
+}
+
+function h_log(): array
+{
+    require_role('bendahara', 'ketua');
+    return q('SELECT l.id, l.aksi, l.ref_id, l.detail, l.dibuat, u.nama AS oleh
+              FROM log_aktivitas l LEFT JOIN pengguna u ON u.id = l.pengguna_id
+              ORDER BY l.id DESC LIMIT 200')->fetchAll();
+}

@@ -1,0 +1,7 @@
+node_modules/
+frontend/dist/
+api/config.php
+api/storage/bukti/*
+!api/storage/bukti/.gitkeep
+.DS_Store
+*.log
