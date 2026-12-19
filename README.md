@@ -10,10 +10,17 @@ Aplikasi sederhana untuk mencatat dan melaporkan keluar-masuk dana lembaga (masj
 - **Pindah dana / setor**: setor tunai ke bank, tarik tunai, atau pinjam antar pos, dan semuanya tercatat.
 - **Foto bukti / nota**: foto atau PDF per transaksi. Foto diperkecil otomatis (maks. 1600 px).
 - **Persetujuan ketua** (opsional, diatur di Pengaturan): pengeluaran di atas batas tertentu berstatus *menunggu* dan belum mengurangi saldo sampai disetujui. Bendahara tidak bisa menyetujui pengeluarannya sendiri.
+- **Beranda untuk jamaah & donatur**: profil lembaga, program yang sedang berjalan, **kabar kegiatan** (tulisan + galeri foto, bisa dikaitkan ke program), angka transparansi, dan cara berdonasi dengan tombol WhatsApp. Kabar bisa disimpan sebagai draf sebelum diterbitkan.
 - **Laporan publik**: jamaah bisa melihat ringkasan, rekap bulanan, dan riwayat transaksi tanpa login. Fitur ini bisa dimatikan.
 - **Unduh PDF dan Excel** per bulan atau seluruh periode, plus **salin laporan untuk WhatsApp**.
 - **Progres dana pembangunan** dibanding target.
 - **Log aktivitas**: siapa mencatat, mengubah, menghapus, atau menyetujui.
+
+## Beranda & kabar kegiatan
+
+- Isi kalimat sambutan, alamat, nomor WhatsApp, dan **cara berdonasi** di **Pengaturan**. Semuanya tampil di Beranda.
+- Tulis kabar lewat **Beranda → Tulis kabar**, atau dari halaman program supaya langsung terkait ke program itu. Setiap kabar bisa berisi hingga 12 foto, dan foto pertama menjadi sampul.
+- Dashboard keuangan ada di menu **Laporan**.
 
 ## Program & kegiatan
 
@@ -157,6 +164,9 @@ Untuk frontend dan API di domain berbeda, set `VITE_API_URL` saat build (misalny
 | PUT/DELETE | `/api/pos/{kode}` (ubah / hapus program tanpa transaksi) | bendahara |
 | POST | `/api/pos/{kode}/tutup` (`tujuan`, `catatan`), `/api/pos/{kode}/buka` | bendahara |
 | GET | `/api/log` | bendahara, ketua |
+| POST | `/api/kegiatan`, `/api/kegiatan/{id}` (multipart `foto[]`, `hapus_foto[]`, `urutan_foto[]`) | bendahara |
+| DELETE | `/api/kegiatan/{id}` | bendahara |
+| GET | `/api/foto/{id}` | publik (kabar terbit) / bendahara |
 | POST | `/api/password` | login |
 
 Setiap permintaan yang mengubah data wajib membawa header `X-Requested-With: XMLHttpRequest`, sebagai perlindungan CSRF sederhana. Sesi login memakai cookie `HttpOnly` dan `SameSite=Lax`.

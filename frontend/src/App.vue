@@ -14,7 +14,8 @@ const tampilPersetujuan = computed(() => state.pengaturan.persetujuan || state.t
 const inisial = computed(() => (state.user?.nama || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())
 
 const menu = computed(() => [
-  { to: '/', label: 'Ringkasan', icon: 'home', exact: true },
+  { to: '/', label: 'Beranda', icon: 'home', exact: true },
+  { to: '/laporan', label: 'Laporan', icon: 'wallet' },
   { to: '/program', label: 'Program', icon: 'hand' },
   { to: '/rekap', label: 'Rekap', icon: 'chart' },
   { to: '/transaksi', label: 'Transaksi', icon: 'list' },
@@ -27,17 +28,24 @@ const menuHp = computed(() => {
   const ada = (to) => menu.value.find((m) => m.to === to)
   if (isBendahara()) return [
     { to: '/', label: 'Beranda', icon: 'home', exact: true },
-    { to: '/program', label: 'Program', icon: 'hand' },
+    { to: '/laporan', label: 'Laporan', icon: 'wallet' },
     { to: '/catat', label: 'Catat', icon: 'plus', primary: true },
     { to: '/transaksi', label: 'Riwayat', icon: 'list' },
     { to: '/pengaturan', label: 'Atur', icon: 'sliders' },
   ]
+  if (state.user?.peran === 'ketua') return [
+    { to: '/', label: 'Beranda', icon: 'home', exact: true },
+    { to: '/laporan', label: 'Laporan', icon: 'wallet' },
+    { to: '/program', label: 'Program', icon: 'hand' },
+    { to: '/transaksi', label: 'Riwayat', icon: 'list' },
+    ...(ada('/persetujuan') ? [{ ...ada('/persetujuan'), label: 'Setujui' }] : []),
+  ]
   return [
     { to: '/', label: 'Beranda', icon: 'home', exact: true },
+    { to: '/laporan', label: 'Laporan', icon: 'wallet' },
     { to: '/program', label: 'Program', icon: 'hand' },
     { to: '/rekap', label: 'Rekap', icon: 'chart' },
     { to: '/transaksi', label: 'Riwayat', icon: 'list' },
-    ...(ada('/persetujuan') ? [{ ...ada('/persetujuan'), label: state.user?.peran === 'ketua' ? 'Setujui' : 'Persetujuan' }] : []),
   ]
 })
 

@@ -7,11 +7,13 @@ import { rp, fTgl, statPos, realisasiAlokasi, saldo, namaAkun, POS, dihitung } f
 import TabelTrx from '../components/TabelTrx.vue'
 import Ring from '../components/Ring.vue'
 import Icon from '../components/Icon.vue'
+import KabarCard from '../components/KabarCard.vue'
 
 const route = useRoute(), router = useRouter()
 const p = computed(() => state.pos.find((x) => x.kode === route.params.kode))
 const st = computed(() => (p.value ? statPos(state.trx, p.value.kode) : null))
 const pct = computed(() => (p.value?.target > 0 ? Math.min(100, (st.value.kum / p.value.target) * 100) : 0))
+const kabar = computed(() => state.kegiatan.filter((k) => k.pos === route.params.kode && (k.status === 'terbit' || isBendahara())))
 const trx = computed(() => state.trx.filter((t) => t.pos === route.params.kode || t.posKe === route.params.kode))
 
 const real = computed(() => realisasiAlokasi(state.trx, route.params.kode))
@@ -135,6 +137,15 @@ const tutupInfo = computed(() => {
       </footer>
     </article>
 
+    <div v-if="kabar.length || (isBendahara() && p.jenis === 'kegiatan')" class="sec">
+      <div class="head">
+        <div><h2>Kabar kegiatan</h2><p class="mute">Dokumentasi program ini.</p></div>
+        <RouterLink v-if="isBendahara()" :to="`/kegiatan/baru?pos=${p.kode}`" class="btn ghost"><Icon n="plus" :s="16" />Tulis kabar</RouterLink>
+      </div>
+      <div v-if="kabar.length" class="kgrid"><KabarCard v-for="k in kabar" :key="k.id" :k="k" /></div>
+      <p v-else class="empty">Belum ada kabar untuk program ini.</p>
+    </div>
+
     <div class="sec">
       <div class="head"><div><h2>Transaksi program</h2><p class="mute">{{ trx.length }} transaksi<template v-if="menunggu.length"> · {{ menunggu.length }} menunggu persetujuan</template></p></div></div>
       <TabelTrx :rows="trx" />
@@ -180,6 +191,7 @@ const tutupInfo = computed(() => {
 </template>
 
 <style scoped>
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}
 .back{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--mute);text-decoration:none;margin-bottom:14px}
 .back:hover{color:var(--ink)}
 .ph{display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:26px;border-radius:24px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden}

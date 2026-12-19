@@ -18,11 +18,11 @@ async function hapusAkun(a) {
 }
 
 /* Pengaturan umum */
-const s = reactive({ nama: '', target: '', persetujuan: false, batas: '', publik: true })
+const s = reactive({ nama: '', target: '', persetujuan: false, batas: '', publik: true, tagline: '', alamat: '', kontak: '', info_donasi: '' })
 let ubah = false
 watch(() => state.pengaturan, (p) => {
   if (ubah) return
-  Object.assign(s, { nama: p.nama, target: formatAngka(p.target), persetujuan: p.persetujuan, batas: formatAngka(p.batas), publik: p.publik })
+  Object.assign(s, { nama: p.nama, target: formatAngka(p.target), persetujuan: p.persetujuan, batas: formatAngka(p.batas), publik: p.publik, tagline: p.tagline || '', alamat: p.alamat || '', kontak: p.kontak || '', info_donasi: p.info_donasi || '' })
 }, { immediate: true, deep: true })
 const sMsg = ref({ t: '', ok: false })
 async function simpanSet() {
@@ -60,7 +60,7 @@ const log = ref([])
 const AKSI = { setup: 'Menyiapkan aplikasi', akun_tambah: 'Menambah akun', akun_ubah: 'Mengubah akun', akun_hapus: 'Menghapus akun',
   trx_tambah: 'Mencatat transaksi', trx_ubah: 'Mengubah transaksi', trx_hapus: 'Menghapus transaksi',
   persetujuan_setuju: 'Menyetujui pengeluaran', persetujuan_tolak: 'Menolak pengeluaran', persetujuan_batal: 'Membatalkan keputusan',
-  pengaturan: 'Mengubah pengaturan', program_tambah: 'Membuat program', program_ubah: 'Mengubah program', program_hapus: 'Menghapus program', program_tutup: 'Menutup program', program_buka: 'Membuka kembali program', pengguna_tambah: 'Menambah pengguna', pengguna_ubah: 'Mengubah pengguna', ganti_password: 'Mengganti kata sandi' }
+  pengaturan: 'Mengubah pengaturan', program_tambah: 'Membuat program', program_ubah: 'Mengubah program', program_hapus: 'Menghapus program', program_tutup: 'Menutup program', program_buka: 'Membuka kembali program', kegiatan_tambah: 'Menulis kabar kegiatan', kegiatan_ubah: 'Mengubah kabar kegiatan', kegiatan_hapus: 'Menghapus kabar kegiatan', pengguna_tambah: 'Menambah pengguna', pengguna_ubah: 'Mengubah pengguna', ganti_password: 'Mengganti kata sandi' }
 async function muatLog() { try { log.value = await api.get('/log') } catch { /* abaikan */ } }
 
 onMounted(() => { muatPengguna(); muatLog() })
@@ -88,6 +88,11 @@ onMounted(() => { muatPengguna(); muatLog() })
     <h2 class="sec">Pengaturan</h2>
     <form class="f" @submit.prevent="simpanSet" @input="ubah = true">
       <label>Nama lembaga<input v-model="s.nama" placeholder="Contoh: Masjid Al-Ikhlas" maxlength="150"></label>
+      <label class="full">Kalimat sambutan di Beranda<input v-model="s.tagline" maxlength="200" placeholder="Contoh: Bersama memakmurkan masjid, transparan dan amanah"></label>
+      <label class="full">Alamat<input v-model="s.alamat" maxlength="300" placeholder="Jl. ... , Kelurahan, Kota"></label>
+      <label>Nomor WhatsApp pengurus<input v-model="s.kontak" inputmode="tel" maxlength="30" placeholder="0812xxxxxxx"></label>
+      <label class="full">Cara berdonasi <span class="mute" style="font-weight:400">(tampil di Beranda, boleh beberapa baris)</span>
+        <textarea v-model="s.info_donasi" rows="5" maxlength="2000" placeholder="Transfer ke rekening BSI 1234567890 a.n. Masjid Al-Fatih&#10;Atau langsung ke kotak amal / bendahara setelah sholat Jumat"></textarea></label>
       <p class="mute small" style="margin:0;align-self:end">Target dana pembangunan dan program diatur di menu <RouterLink to="/program/bang">Program</RouterLink>.</p>
       <label class="full chk"><input v-model="s.publik" type="checkbox"> Laporan bisa dilihat publik tanpa login</label>
       <label class="full chk"><input v-model="s.persetujuan" type="checkbox"> Pengeluaran perlu persetujuan ketua</label>

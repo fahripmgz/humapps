@@ -131,7 +131,7 @@ function h_data(): array
         ];
     }, $rows);
     foreach ($akun as &$a) $a['id'] = (int)$a['id'];
-    return ['pengaturan' => settings(), 'akun' => $akun, 'pos' => daftar_pos(), 'transaksi' => $trx];
+    return ['pengaturan' => settings(), 'akun' => $akun, 'pos' => daftar_pos(), 'kegiatan' => daftar_kegiatan(), 'transaksi' => $trx];
 }
 
 /* ---------------- Akun kas ---------------- */
@@ -277,11 +277,11 @@ function upload_dir(): string
     return rtrim($dir, '/');
 }
 
-/** Ambil dan periksa file dari $_FILES['bukti'] (boleh banyak). */
-function cek_upload(): array
+/** Ambil dan periksa file dari $_FILES[$field] (boleh banyak). $hanyaFoto menolak PDF. */
+function cek_upload(string $field = 'bukti', bool $hanyaFoto = false, int $maks = 10): array
 {
-    if (empty($_FILES['bukti'])) return [];
-    $F = $_FILES['bukti'];
+    if (empty($_FILES[$field])) return [];
+    $F = $_FILES[$field];
     $n = is_array($F['name']) ? count($F['name']) : 1;
     $max = (int)(config()['max_upload_mb'] ?? 10) * 1024 * 1024;
     $out = [];
@@ -297,11 +297,13 @@ function cek_upload(): array
         if ($f['err'] !== UPLOAD_ERR_OK) throw new HttpError(422, 'Gagal mengunggah ' . $f['name'] . '. Mungkin ukurannya terlalu besar.');
         if ($f['size'] > $max) throw new HttpError(422, $f['name'] . ' melebihi batas ' . ($max / 1048576) . ' MB.');
         $mime = $finfo->file($f['tmp']);
-        if (!isset(MIME_BUKTI[$mime])) throw new HttpError(422, $f['name'] . ' bukan foto (JPG/PNG/WEBP) atau PDF.');
+        if (!isset(MIME_BUKTI[$mime]) || ($hanyaFoto && $mime === 'application/pdf')) {
+            throw new HttpError(422, $f['name'] . ($hanyaFoto ? ' bukan foto (JPG/PNG/WEBP).' : ' bukan foto (JPG/PNG/WEBP) atau PDF.'));
+        }
         $f['mime'] = $mime;
         $out[] = $f;
     }
-    if (count($out) > 10) throw new HttpError(422, 'Maksimal 10 file bukti sekali simpan.');
+    if (count($out) > $maks) throw new HttpError(422, "Maksimal $maks file sekali simpan.");
     return $out;
 }
 
@@ -384,6 +386,10 @@ function h_pengaturan(): array
     $in = input();
     $nilai = [
         'nama'        => str_in('nama', 150) ?? '',
+        'tagline'     => str_in('tagline', 200) ?? '',
+        'alamat'      => str_in('alamat', 300) ?? '',
+        'kontak'      => str_in('kontak', 30) ?? '',
+        'info_donasi' => str_in('info_donasi', 2000) ?? '',
         'persetujuan' => !empty($in['persetujuan']) && $in['persetujuan'] !== 'false' ? '1' : '0',
         'batas'       => (string)(int_in('batas') ?? 0),
         'publik'      => !array_key_exists('publik', $in) || (!empty($in['publik']) && $in['publik'] !== 'false') ? '1' : '0',
@@ -641,4 +647,103 @@ function h_pos_buka(string $kode): array
     q("UPDATE pos SET status = 'aktif', ditutup_pada = NULL, ditutup_oleh = NULL, catatan_tutup = NULL WHERE kode = ?", [$kode]);
     catat_log('program_buka', null, $p['nama']);
     return ['ok' => true];
+}
+
+
+/* ---------------- Kabar kegiatan (tulisan + foto) untuk Beranda ---------------- */
+
+function daftar_kegiatan(): array
+{
+    $draf = (current_user()['peran'] ?? '') === 'bendahara';
+    $foto = [];
+    foreach (q('SELECT id, kegiatan_id FROM kegiatan_foto ORDER BY urut, id')->fetchAll() as $f) $foto[(int)$f['kegiatan_id']][] = (int)$f['id'];
+    $rows = q('SELECT k.*, u.nama AS penulis FROM kegiatan k LEFT JOIN pengguna u ON u.id = k.dibuat_oleh '
+        . ($draf ? '' : "WHERE k.status = 'terbit' ") . 'ORDER BY k.tanggal DESC, k.id DESC')->fetchAll();
+    return array_map(fn($k) => [
+        'id' => (int)$k['id'], 'judul' => $k['judul'], 'tanggal' => $k['tanggal'], 'pos' => $k['pos_kode'],
+        'ringkasan' => $k['ringkasan'], 'isi' => $k['isi'], 'status' => $k['status'], 'penulis' => $k['penulis'],
+        'foto' => $foto[(int)$k['id']] ?? [],
+    ], $rows);
+}
+
+function h_kegiatan_simpan(?int $id = null): array
+{
+    $u = require_role('bendahara');
+    if ($id !== null && !q('SELECT 1 FROM kegiatan WHERE id = ?', [$id])->fetchColumn()) throw new HttpError(404, 'Kabar kegiatan tidak ditemukan.');
+    $judul = str_in('judul', 150, true);
+    $tanggal = tanggal_in('tanggal') ?? date('Y-m-d');
+    $pos = str_in('pos', 30);
+    if ($pos !== null) pos_ambil($pos);
+    $ringkasan = str_in('ringkasan', 300);
+    $isi = trim((string)(input()['isi'] ?? ''));
+    if (mb_strlen($isi) > 20000) throw new HttpError(422, 'Isi kabar terlalu panjang (maksimal 20.000 karakter).');
+    $status = enum_in('status', ['terbit', 'draf'], false) ?? 'terbit';
+
+    $files = cek_upload('foto', true, 12);
+    $pdo = db();
+    $pdo->beginTransaction();
+    $tersimpan = [];
+    try {
+        if ($id === null) {
+            q('INSERT INTO kegiatan (judul, tanggal, pos_kode, ringkasan, isi, status, dibuat_oleh) VALUES (?,?,?,?,?,?,?)',
+                [$judul, $tanggal, $pos, $ringkasan, $isi ?: null, $status, $u['id']]);
+            $id = (int)$pdo->lastInsertId();
+            catat_log('kegiatan_tambah', $id, $judul);
+        } else {
+            q('UPDATE kegiatan SET judul = ?, tanggal = ?, pos_kode = ?, ringkasan = ?, isi = ?, status = ? WHERE id = ?',
+                [$judul, $tanggal, $pos, $ringkasan, $isi ?: null, $status, $id]);
+            catat_log('kegiatan_ubah', $id, $judul);
+        }
+        $hapus = input()['hapus_foto'] ?? [];
+        foreach (is_array($hapus) ? array_map('intval', $hapus) : [] as $fid) {
+            $f = q('SELECT file FROM kegiatan_foto WHERE id = ? AND kegiatan_id = ?', [$fid, $id])->fetch();
+            if ($f) { q('DELETE FROM kegiatan_foto WHERE id = ?', [$fid]); @unlink(upload_dir() . '/' . $f['file']); }
+        }
+        // Urutan foto lama (foto pertama = sampul); foto baru menyusul di belakang
+        $urutan = input()['urutan_foto'] ?? [];
+        foreach (is_array($urutan) ? array_values(array_map('intval', $urutan)) : [] as $i => $fid) {
+            q('UPDATE kegiatan_foto SET urut = ? WHERE id = ? AND kegiatan_id = ?', [$i, $fid, $id]);
+        }
+        $mulai = (int)q('SELECT COALESCE(MAX(urut), -1) + 1 FROM kegiatan_foto WHERE kegiatan_id = ?', [$id])->fetchColumn();
+        if ((int)q('SELECT COUNT(*) FROM kegiatan_foto WHERE kegiatan_id = ?', [$id])->fetchColumn() + count($files) > 12) {
+            throw new HttpError(422, 'Satu kabar maksimal berisi 12 foto.');
+        }
+        foreach ($files as $i => $f) {
+            $nama = simpan_file($f);
+            $tersimpan[] = $nama['file'];
+            q('INSERT INTO kegiatan_foto (kegiatan_id, file, mime, ukuran, urut) VALUES (?,?,?,?,?)', [$id, $nama['file'], $nama['mime'], $nama['ukuran'], $mulai + $i]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        foreach ($tersimpan as $f) @unlink(upload_dir() . '/' . $f);
+        throw $e;
+    }
+    return ['id' => $id];
+}
+
+function h_kegiatan_hapus(int $id): array
+{
+    require_role('bendahara');
+    $k = q('SELECT judul FROM kegiatan WHERE id = ?', [$id])->fetch();
+    if (!$k) throw new HttpError(404, 'Kabar kegiatan tidak ditemukan.');
+    $files = q('SELECT file FROM kegiatan_foto WHERE kegiatan_id = ?', [$id])->fetchAll(PDO::FETCH_COLUMN);
+    q('DELETE FROM kegiatan WHERE id = ?', [$id]);
+    foreach ($files as $f) @unlink(upload_dir() . '/' . $f);
+    catat_log('kegiatan_hapus', $id, $k['judul']);
+    return ['ok' => true];
+}
+
+function h_foto_lihat(int $id): void
+{
+    require_read();
+    $f = q("SELECT f.file, f.mime, k.status FROM kegiatan_foto f JOIN kegiatan k ON k.id = f.kegiatan_id WHERE f.id = ?", [$id])->fetch();
+    if ($f && $f['status'] === 'draf' && (current_user()['peran'] ?? '') !== 'bendahara') $f = null;
+    $path = $f ? upload_dir() . '/' . basename($f['file']) : null;
+    if (!$path || !is_file($path)) throw new HttpError(404, 'Foto tidak ditemukan.');
+    header('Content-Type: ' . $f['mime']);
+    header('Content-Length: ' . filesize($path));
+    header('Cache-Control: public, max-age=604800');
+    header('X-Content-Type-Options: nosniff');
+    readfile($path);
 }

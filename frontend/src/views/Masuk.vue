@@ -28,7 +28,7 @@ async function kirim() {
   <section class="view login-v">
     <template v-if="state.user">
       <h2>Anda sudah masuk</h2>
-      <p>Sebagai {{ state.user.nama }} ({{ state.user.peran }}). <RouterLink to="/">Kembali ke ringkasan</RouterLink></p>
+      <p>Sebagai {{ state.user.nama }} ({{ state.user.peran }}). <RouterLink to="/laporan">Buka laporan</RouterLink></p>
     </template>
     <template v-else>
       <h2>{{ state.perluSetup ? 'Siapkan aplikasi' : 'Masuk pengurus' }}</h2>

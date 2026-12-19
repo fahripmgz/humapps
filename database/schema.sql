@@ -105,6 +105,33 @@ CREATE TABLE IF NOT EXISTS persetujuan (
   CONSTRAINT fk_apv_user FOREIGN KEY (oleh) REFERENCES pengguna(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Kabar kegiatan untuk halaman Beranda (tulisan + foto, bisa dikaitkan ke program)
+CREATE TABLE IF NOT EXISTS kegiatan (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  judul       VARCHAR(150) NOT NULL,
+  tanggal     DATE NOT NULL,
+  pos_kode    VARCHAR(30) NULL,
+  ringkasan   VARCHAR(300) NULL,
+  isi         TEXT NULL,
+  status      ENUM('terbit','draf') NOT NULL DEFAULT 'terbit',
+  dibuat_oleh INT UNSIGNED NULL,
+  dibuat      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  diubah      DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_tanggal (tanggal),
+  CONSTRAINT fk_kegiatan_pos FOREIGN KEY (pos_kode) REFERENCES pos(kode) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS kegiatan_foto (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  kegiatan_id INT UNSIGNED NOT NULL,
+  file        VARCHAR(100) NOT NULL,
+  mime        VARCHAR(50) NOT NULL,
+  ukuran      INT UNSIGNED NOT NULL DEFAULT 0,
+  urut        INT NOT NULL DEFAULT 0,
+  KEY idx_kegiatan (kegiatan_id),
+  CONSTRAINT fk_foto_kegiatan FOREIGN KEY (kegiatan_id) REFERENCES kegiatan(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS pengaturan (
   k VARCHAR(50) PRIMARY KEY,
   v TEXT NULL
@@ -127,7 +154,11 @@ INSERT IGNORE INTO pengaturan (k, v) VALUES
   ('persetujuan', '0'),
   ('batas', '0'),
   ('publik', '1'),
-  ('db_versi', '2');
+  ('tagline', ''),
+  ('alamat', ''),
+  ('kontak', ''),
+  ('info_donasi', ''),
+  ('db_versi', '3');
 
 INSERT IGNORE INTO pos (kode, nama, jenis, deskripsi, warna, urut) VALUES
   ('ops',  'Operasional', 'tetap', 'Listrik, air, kebersihan, honor petugas, dan kegiatan rutin', '#0d7680', 1),

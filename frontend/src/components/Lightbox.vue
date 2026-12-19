@@ -2,11 +2,15 @@
 import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { api } from '../api.js'
 
-defineProps({ judul: String, bukti: { type: Array, default: () => [] } })
+const props = defineProps({ judul: String, bukti: { type: Array, default: () => [] }, url: { type: Function, default: api.buktiUrl }, mulai: { type: Number, default: 0 } })
+const wadah = ref(null)
 const emit = defineEmits(['tutup'])
 const btn = ref(null)
 const esc = (e) => { if (e.key === 'Escape') emit('tutup') }
-onMounted(() => { addEventListener('keydown', esc); btn.value?.focus() })
+onMounted(() => {
+  addEventListener('keydown', esc); btn.value?.focus()
+  if (props.mulai) requestAnimationFrame(() => wadah.value?.children[props.mulai]?.scrollIntoView({ inline: 'center' }))
+})
 onBeforeUnmount(() => removeEventListener('keydown', esc))
 </script>
 
@@ -14,10 +18,10 @@ onBeforeUnmount(() => removeEventListener('keydown', esc))
   <Teleport to="body">
   <div class="lb" role="dialog" aria-modal="true" aria-label="Bukti transaksi" @click.self="emit('tutup')">
     <div class="bar2"><span>{{ judul }}</span><button ref="btn" @click="emit('tutup')">Tutup</button></div>
-    <div class="imgs">
+    <div ref="wadah" class="imgs">
       <div v-for="b in bukti" :key="b.id">
-        <a v-if="b.tipe === 'pdf'" :href="api.buktiUrl(b.id)" target="_blank" rel="noopener">Buka nota PDF</a>
-        <img v-else :src="api.buktiUrl(b.id)" alt="Bukti transaksi">
+        <a v-if="b.tipe === 'pdf'" :href="url(b.id)" target="_blank" rel="noopener">Buka nota PDF</a>
+        <img v-else :src="url(b.id)" alt="Bukti transaksi">
       </div>
     </div>
   </div>

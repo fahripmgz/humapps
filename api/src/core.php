@@ -117,7 +117,7 @@ function enum_in(string $key, array $allowed, bool $required = true): ?string
 
 /* ---------------- Migrasi skema otomatis ---------------- */
 
-const DB_VERSI = 2;
+const DB_VERSI = 3;
 
 function kolom_ada(string $tabel, string $kolom): bool
 {
@@ -145,6 +145,7 @@ function pastikan_skema(): void
     try {
         $v = (int)(q("SELECT v FROM pengaturan WHERE k = 'db_versi'")->fetchColumn() ?: 1);
         if ($v < 2) migrasi_v2();
+        if ($v < 3) migrasi_v3();
     } finally {
         q("SELECT RELEASE_LOCK('kas_migrasi')");
     }
@@ -194,9 +195,42 @@ function migrasi_v2(): void
     q("REPLACE INTO pengaturan (k, v) VALUES ('db_versi', '2')");
 }
 
+/** v3: kabar kegiatan (tulisan + foto) dan profil lembaga untuk halaman Beranda. */
+function migrasi_v3(): void
+{
+    $pdo = db();
+    $pdo->exec("CREATE TABLE IF NOT EXISTS kegiatan (
+        id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        judul       VARCHAR(150) NOT NULL,
+        tanggal     DATE NOT NULL,
+        pos_kode    VARCHAR(30) NULL,
+        ringkasan   VARCHAR(300) NULL,
+        isi         TEXT NULL,
+        status      ENUM('terbit','draf') NOT NULL DEFAULT 'terbit',
+        dibuat_oleh INT UNSIGNED NULL,
+        dibuat      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        diubah      DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_tanggal (tanggal),
+        CONSTRAINT fk_kegiatan_pos FOREIGN KEY (pos_kode) REFERENCES pos(kode) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS kegiatan_foto (
+        id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        kegiatan_id INT UNSIGNED NOT NULL,
+        file        VARCHAR(100) NOT NULL,
+        mime        VARCHAR(50) NOT NULL,
+        ukuran      INT UNSIGNED NOT NULL DEFAULT 0,
+        urut        INT NOT NULL DEFAULT 0,
+        KEY idx_kegiatan (kegiatan_id),
+        CONSTRAINT fk_foto_kegiatan FOREIGN KEY (kegiatan_id) REFERENCES kegiatan(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    q("INSERT IGNORE INTO pengaturan (k, v) VALUES ('tagline', ''), ('alamat', ''), ('kontak', ''), ('info_donasi', '')");
+    q("REPLACE INTO pengaturan (k, v) VALUES ('db_versi', '3')");
+}
+
 function settings(): array
 {
-    $out = ['nama' => '', 'target' => 0, 'persetujuan' => false, 'batas' => 0, 'publik' => true];
+    $out = ['nama' => '', 'target' => 0, 'persetujuan' => false, 'batas' => 0, 'publik' => true,
+            'tagline' => '', 'alamat' => '', 'kontak' => '', 'info_donasi' => ''];
     foreach (q('SELECT k, v FROM pengaturan')->fetchAll() as $r) {
         if ($r['k'] === 'db_versi') continue;
         $out[$r['k']] = $r['v'];

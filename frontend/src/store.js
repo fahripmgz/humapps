@@ -9,6 +9,7 @@ export const state = reactive({
   pengaturan: { nama: '', target: 0, persetujuan: false, batas: 0, publik: true },
   akun: [],
   pos: [],
+  kegiatan: [],
   trx: [],
   dimuat: false,
   error: '',
@@ -34,6 +35,7 @@ export async function muatData() {
     state.akun = d.akun
     setPos(d.pos || [])
     state.pos = d.pos || []
+    state.kegiatan = d.kegiatan || []
     state.trx = d.transaksi
     state.error = ''
   } catch (e) {

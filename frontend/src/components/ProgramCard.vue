@@ -40,7 +40,7 @@ const periode = computed(() => {
       <div><dt>Terpakai</dt><dd class="num">{{ rp(st.pakai) }}</dd></div>
       <div v-if="p.status === 'aktif'"><dt>Saldo</dt><dd class="num">{{ rp(st.saldo) }}</dd></div>
       <div v-else><dt>Sisa dialihkan</dt><dd class="num">{{ rp(st.penutupan) }}</dd></div>
-      <div v-if="p.alokasi.length"><dt>Anggaran</dt><dd class="num">{{ rp(anggaran) }}</dd></div>
+      <div v-if="anggaran > 0"><dt>Anggaran</dt><dd class="num">{{ rp(anggaran) }}</dd></div>
     </dl>
     <span class="go">Lihat rincian <Icon n="arrow" :s="15" /></span>
   </RouterLink>

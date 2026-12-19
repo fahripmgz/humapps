@@ -8,6 +8,10 @@ import Catat from './views/Catat.vue'
 import Pengaturan from './views/Pengaturan.vue'
 import Masuk from './views/Masuk.vue'
 import Program from './views/Program.vue'
+import Home from './views/Home.vue'
+import Kabar from './views/Kabar.vue'
+import KabarDetail from './views/KabarDetail.vue'
+import KabarForm from './views/KabarForm.vue'
 import ProgramDetail from './views/ProgramDetail.vue'
 import ProgramForm from './views/ProgramForm.vue'
 
@@ -15,7 +19,12 @@ import ProgramForm from './views/ProgramForm.vue'
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', component: Ringkasan },
+    { path: '/', component: Home },
+    { path: '/laporan', component: Ringkasan },
+    { path: '/kegiatan', component: Kabar },
+    { path: '/kegiatan/baru', component: KabarForm, meta: { peran: 'bendahara' } },
+    { path: '/kegiatan/:id', component: KabarDetail },
+    { path: '/kegiatan/:id/ubah', component: KabarForm, meta: { peran: 'bendahara' } },
     { path: '/rekap', component: Rekap },
     { path: '/transaksi', component: Transaksi },
     { path: '/persetujuan', component: Persetujuan },
