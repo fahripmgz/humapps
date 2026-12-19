@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router'
 import { state, muatSesi, muatData, isBendahara } from './store.js'
 import { api } from './api.js'
 import Icon from './components/Icon.vue'
+import { tema, gantiTema } from './tema.js'
+
+const TEMA = { light: { ikon: 'sun', label: 'Terang' }, dark: { ikon: 'moon', label: 'Gelap' }, auto: { ikon: 'auto', label: 'Otomatis' } }
 
 const router = useRouter()
 const menunggu = computed(() => state.trx.filter((t) => t.status === 'menunggu').length)
@@ -48,6 +51,9 @@ async function keluar() {
         </RouterLink>
       </nav>
       <div class="acct">
+        <button class="ghost theme" :title="`Tema: ${TEMA[tema].label} (klik untuk ganti)`" :aria-label="`Tema ${TEMA[tema].label}, ganti tema`" @click="gantiTema">
+          <Icon :n="TEMA[tema].ikon" :s="17" /><span class="theme-l">{{ TEMA[tema].label }}</span>
+        </button>
         <template v-if="state.user">
           <span class="avatar" :title="`${state.user.nama} · ${state.user.peran}`">{{ inisial }}</span>
           <span class="who"><b>{{ state.user.nama }}</b><small>{{ state.user.peran }}</small></span>
@@ -94,10 +100,12 @@ async function keluar() {
 .acct{display:flex;align-items:center;gap:10px;flex:none}
 .avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--ops-soft);color:var(--ops);font-weight:800;font-size:13px}
 .who{display:flex;flex-direction:column;line-height:1.15}.who b{font-size:14px}.who small{color:var(--mute);font-size:12px;text-transform:capitalize}
+.theme{min-height:40px;padding:0 12px;font-size:13px;gap:6px}
 .sm-btn{min-height:40px;padding:0 14px;font-size:14px}
 .status{margin:16px 0 0;padding:12px 16px;border-radius:12px;font-weight:600;color:var(--out);background:var(--out-soft)}
 .tabbar{display:none}
 @media(max-width:1020px){.who{display:none}}
+@media(max-width:1180px){.theme-l{display:none}.theme{width:40px;padding:0}}
 @media(max-width:860px){
   .tabs{display:none}
   .brand{flex:1}

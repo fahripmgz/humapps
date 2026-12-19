@@ -1,25 +1,67 @@
 :root{
-  color-scheme:light dark;
-  --bg:light-dark(#f3f5f3,#0c1211);
-  --surface:light-dark(#ffffff,#141c1a);
-  --surface-2:light-dark(#eef2ef,#1b2522);
-  --ink:light-dark(#0f1a17,#e6edea);
-  --mute:light-dark(#5d6b66,#91a19a);
-  --line:light-dark(#e2e8e4,#24302c);
-  --ops:light-dark(#0d7680,#3fb6c0);
-  --ops-soft:light-dark(#e1f1f2,#12302f);
-  --bang:light-dark(#a3123f,#f0668f);
-  --bang-soft:light-dark(#f9e4ea,#3a1722);
-  --in:light-dark(#0f8a5f,#3ccf94);
-  --in-soft:light-dark(#e2f4ec,#123126);
-  --out:light-dark(#c2410c,#fb8a5a);
-  --out-soft:light-dark(#fdeadf,#3a1f12);
-  --warn:light-dark(#a16207,#f2b84b);
-  --warn-soft:light-dark(#fdf3d8,#33280f);
-  --hero:light-dark(#0f201c,#101c19);
+  color-scheme:light;
+  --bg:#f3f5f3;
+  --surface:#ffffff;
+  --surface-2:#eef2ef;
+  --ink:#0f1a17;
+  --mute:#5d6b66;
+  --line:#e2e8e4;
+  --ops:#0d7680;
+  --ops-soft:#e1f1f2;
+  --bang:#a3123f;
+  --bang-soft:#f9e4ea;
+  --in:#0f8a5f;
+  --in-soft:#e2f4ec;
+  --out:#c2410c;
+  --out-soft:#fdeadf;
+  --warn:#a16207;
+  --warn-soft:#fdf3d8;
+  --hero:#0f201c;
   --shadow:0 1px 2px rgba(15,26,23,.04),0 10px 30px -12px rgba(15,26,23,.12);
   --r:18px;
   --ease:cubic-bezier(.2,.7,.2,1);
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#0c1211;
+  --surface:#141c1a;
+  --surface-2:#1b2522;
+  --ink:#e6edea;
+  --mute:#91a19a;
+  --line:#24302c;
+  --ops:#3fb6c0;
+  --ops-soft:#12302f;
+  --bang:#f0668f;
+  --bang-soft:#3a1722;
+  --in:#3ccf94;
+  --in-soft:#123126;
+  --out:#fb8a5a;
+  --out-soft:#3a1f12;
+  --warn:#f2b84b;
+  --warn-soft:#33280f;
+  --hero:#101c19;
+}
+@media (prefers-color-scheme:dark){
+:root[data-theme=auto]{
+  color-scheme:dark;
+  --bg:#0c1211;
+  --surface:#141c1a;
+  --surface-2:#1b2522;
+  --ink:#e6edea;
+  --mute:#91a19a;
+  --line:#24302c;
+  --ops:#3fb6c0;
+  --ops-soft:#12302f;
+  --bang:#f0668f;
+  --bang-soft:#3a1722;
+  --in:#3ccf94;
+  --in-soft:#123126;
+  --out:#fb8a5a;
+  --out-soft:#3a1f12;
+  --warn:#f2b84b;
+  --warn-soft:#33280f;
+  --hero:#101c19;
+}
 }
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
