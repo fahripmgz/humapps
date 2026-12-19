@@ -1,0 +1,25 @@
+# Mode pengembangan: kode API langsung terbaca tanpa build ulang,
+# frontend berjalan dengan Vite (hot reload) di http://localhost:5173
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+services:
+  app:
+    volumes:
+      - ./api:/var/www/html/api
+      - bukti:/var/www/storage/bukti
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app/frontend
+    command: sh -c "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_PROXY_TARGET: http://app:80
+    volumes:
+      - ./frontend:/app/frontend
+      - frontend-modules:/app/frontend/node_modules
+    ports:
+      - "5173:5173"
+    depends_on: [app]
+
+volumes:
+  frontend-modules:

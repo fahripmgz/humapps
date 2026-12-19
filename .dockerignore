@@ -1,0 +1,9 @@
+.git
+.env
+**/node_modules
+frontend/dist
+public
+api/config.php
+api/storage/bukti/*
+docker-compose*.yml
+*.md

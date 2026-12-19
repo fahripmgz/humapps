@@ -5,3 +5,4 @@ api/storage/bukti/*
 !api/storage/bukti/.gitkeep
 .DS_Store
 *.log
+.env

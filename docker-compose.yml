@@ -1,0 +1,61 @@
+# Jalankan:  cp .env.example .env   (lalu ganti kata sandinya)
+#            docker compose up -d --build
+# Buka:      http://localhost:8080
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-kas_donasi}
+      MYSQL_USER: ${DB_USER:-kas}
+      MYSQL_PASSWORD: ${DB_PASS:?Isi DB_PASS di file .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:?Isi DB_ROOT_PASS di file .env}
+      TZ: ${TZ:-Asia/Jakarta}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db-data:/var/lib/mysql
+      # Skema otomatis di-import saat database pertama kali dibuat
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  app:
+    build: .
+    image: kas-donasi:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-kas_donasi}
+      DB_USER: ${DB_USER:-kas}
+      DB_PASS: ${DB_PASS}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      TZ: ${TZ:-Asia/Jakarta}
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      - bukti:/var/www/storage/bukti
+
+  # Opsional: docker compose --profile tools up -d  ->  http://localhost:8081
+  phpmyadmin:
+    image: phpmyadmin:5
+    profiles: ["tools"]
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      PMA_HOST: db
+      UPLOAD_LIMIT: 64M
+    ports:
+      - "${PMA_PORT:-8081}:80"
+
+volumes:
+  db-data:
+  bukti:

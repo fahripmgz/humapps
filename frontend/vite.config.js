@@ -7,7 +7,7 @@ export default defineConfig({
   base: './',
   server: {
     // Saat pengembangan, teruskan /api ke server PHP lokal (php -S 127.0.0.1:8080 -t ..)
-    proxy: { '/api': 'http://127.0.0.1:8080' },
+    proxy: { '/api': process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080' },
   },
   build: {
     outDir: '../public',

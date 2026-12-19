@@ -14,10 +14,27 @@ function config(): array
     static $cfg = null;
     if ($cfg === null) {
         $file = __DIR__ . '/../config.php';
-        if (!is_file($file)) {
-            throw new HttpError(500, 'config.php belum dibuat. Salin config.example.php menjadi config.php.');
+        if (is_file($file)) {
+            $cfg = require $file;
+        } elseif (getenv('DB_HOST') !== false) {
+            // Konfigurasi dari environment variable (Docker)
+            $env = fn(string $k, $d = null) => ($v = getenv($k)) === false || $v === '' ? $d : $v;
+            $cfg = [
+                'db' => [
+                    'host' => $env('DB_HOST'),
+                    'port' => (int)$env('DB_PORT', 3306),
+                    'name' => $env('DB_NAME', 'kas_donasi'),
+                    'user' => $env('DB_USER', 'kas'),
+                    'pass' => $env('DB_PASS', ''),
+                ],
+                'upload_dir'      => $env('UPLOAD_DIR', __DIR__ . '/../storage/bukti'),
+                'max_upload_mb'   => (int)$env('MAX_UPLOAD_MB', 10),
+                'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string)$env('ALLOWED_ORIGINS', ''))))),
+                'timezone'        => $env('TZ', 'Asia/Jakarta'),
+            ];
+        } else {
+            throw new HttpError(500, 'Konfigurasi belum ada. Salin config.example.php menjadi config.php, atau isi environment variable DB_HOST dan lainnya.');
         }
-        $cfg = require $file;
     }
     return $cfg;
 }

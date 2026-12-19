@@ -25,6 +25,7 @@ Aplikasi sederhana untuk mencatat dan melaporkan keluar-masuk dana lembaga (masj
 ## Struktur folder
 
 ```
+Dockerfile, docker-compose.yml, docker-compose.dev.yml, docker/   setup Docker
 api/            API PHP (tanpa framework, PHP 8.0+)
   index.php     router
   src/          logika (core.php, handlers.php)
@@ -35,6 +36,52 @@ database/
 frontend/       kode sumber Vue 3 (Vite)
 public/         hasil build frontend, siap diunggah
 ```
+
+## Menjalankan dengan Docker (disarankan)
+
+Kebutuhan: Docker dan Docker Compose v2.
+
+```bash
+git clone https://github.com/fahripmgz/humapps.git
+cd humapps
+cp .env.example .env          # lalu ganti DB_PASS dan DB_ROOT_PASS
+docker compose up -d --build
+```
+
+Buka **http://localhost:8080**. Halaman **Siapkan aplikasi** muncul untuk membuat akun bendahara pertama.
+
+Yang terjadi saat `docker compose up`:
+- **db** (MySQL 8.4): saat pertama kali dibuat, database dibentuk dan `database/schema.sql` di-import otomatis.
+- **app** (PHP 8.3 + Apache): frontend Vue di-build di dalam image, jadi Node.js tidak perlu terpasang di komputer Anda.
+- Data tersimpan di dua volume: `db-data` (database) dan `bukti` (foto/nota). Keduanya tetap aman saat container dihapus atau di-rebuild.
+
+Perintah yang sering dipakai:
+
+```bash
+docker compose logs -f app                  # lihat log
+docker compose up -d --build                # perbarui setelah git pull
+docker compose --profile tools up -d        # tambah phpMyAdmin di http://localhost:8081
+docker compose down                         # hentikan (data tetap ada)
+
+# Cadangkan database dan foto
+docker compose exec db sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' > backup.sql
+docker compose cp app:/var/www/storage/bukti ./backup-bukti
+
+# Pulihkan database
+docker compose exec -T db sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < backup.sql
+```
+
+> `docker compose down -v` **menghapus volume**, termasuk seluruh data dan foto. Jangan pakai `-v` kecuali memang ingin mulai dari nol.
+
+**Mode pengembangan** (kode API terbaca langsung tanpa rebuild, frontend dengan hot reload di http://localhost:5173):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+**Di server / VPS:** jalankan di belakang reverse proxy yang menyediakan HTTPS, misalnya Nginx, Caddy, Traefik, atau Nginx Proxy Manager, lalu arahkan ke port `APP_PORT`. Aplikasi membaca header `X-Forwarded-Proto` sehingga cookie login otomatis diberi tanda `Secure`.
+
+Konfigurasi dibaca dari environment variable (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `UPLOAD_DIR`, `MAX_UPLOAD_MB`, `ALLOWED_ORIGINS`, `TZ`) bila `api/config.php` tidak ada.
 
 ## Instalasi di hosting (cPanel / shared hosting)
 
