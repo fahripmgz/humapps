@@ -26,5 +26,6 @@ export const api = {
   put: (p, b) => req('PUT', p, b ?? {}),
   del: (p) => req('DELETE', p),
   buktiUrl: (id) => `${BASE}/bukti/${encodeURIComponent(id)}`,
+  logoUrl: (v) => `${BASE}/logo?v=${encodeURIComponent(v)}`,
   fotoUrl: (id) => `${BASE}/foto/${encodeURIComponent(id)}`,
 }

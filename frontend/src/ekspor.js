@@ -96,6 +96,19 @@ export async function eksporExcel(st, m) {
   unduh(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), E.file + '.xlsx')
 }
 
+/** Ambil logo sebagai PNG data URL (lewat canvas agar format apa pun jadi PNG). */
+async function muatLogo(st) {
+  if (!st.pengaturan.logo) return null
+  try {
+    const { api } = await import('./api.js')
+    const blob = await (await fetch(api.logoUrl(st.pengaturan.logo), { credentials: 'include' })).blob()
+    const bm = await createImageBitmap(blob)
+    const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height
+    c.getContext('2d').drawImage(bm, 0, 0)
+    return { data: c.toDataURL('image/png'), r: bm.width / bm.height }
+  } catch { return null }
+}
+
 export async function eksporPdf(st, m) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
   const E = siapkan(st, m)
@@ -106,9 +119,13 @@ export async function eksporPdf(st, m) {
   const M = { left: 40, right: 40 }
   const kanan = (cols) => Object.fromEntries(cols.map((c) => [c, { halign: 'right' }]))
 
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(...ink); doc.text(E.nama, 40, 50)
+  // Logo lembaga di kop laporan (bila ada)
+  let x0 = 40
+  const logo = await muatLogo(st)
+  if (logo) { const h = 44, w = Math.min(90, h * logo.r); doc.addImage(logo.data, 'PNG', 40, 30, w, h); x0 = 40 + w + 12 }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(...ink); doc.text(E.nama, x0, 50)
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(100)
-  doc.text(`Laporan kas · ${E.per} · dibuat ${fTgl(today())}`, 40, 68)
+  doc.text(`Laporan kas · ${E.per} · dibuat ${fTgl(today())}`, x0, 68)
   autoTable(doc, {
     startY: 86, margin: M, headStyles: { fillColor: ink }, columnStyles: kanan([1, 2, 3, 4]),
     head: [['Dana', 'Saldo awal', 'Pemasukan', 'Pengeluaran', 'Saldo akhir']],

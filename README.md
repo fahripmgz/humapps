@@ -18,7 +18,10 @@ Aplikasi sederhana untuk mencatat dan melaporkan keluar-masuk dana lembaga (masj
 
 ## Beranda & kabar kegiatan
 
-- Isi kalimat sambutan, alamat, nomor WhatsApp, dan **cara berdonasi** di **Pengaturan**. Semuanya tampil di Beranda.
+- Isi kalimat sambutan, alamat, nomor WhatsApp, dan **cara berdonasi** di **Pengaturan**. Semuanya tampil di Beranda. Baris cara berdonasi yang berisi nomor rekening otomatis mendapat tombol **Salin no.**
+- **Logo lembaga** bisa diganti di **Pengaturan → Logo lembaga** (PNG/JPG/WebP, maks. 3 MB, sebaiknya persegi; PNG transparan tetap transparan). Logo tampil di header, ikon tab browser, Beranda, dan kop laporan PDF.
+- Beranda menampilkan slide foto dari kabar kegiatan terbaru di bagian atas. Bila belum ada kabar berfoto, dipakai latar pola geometris.
+- Menu atas dan menu bawah di HP bisa **digeser** bila tidak muat di layar. Di desktop muncul tombol panah, dan menu yang sedang aktif otomatis digeser agar terlihat.
 - Tulis kabar lewat **Beranda → Tulis kabar**, atau dari halaman program supaya langsung terkait ke program itu. Setiap kabar bisa berisi hingga 12 foto, dan foto pertama menjadi sampul.
 - Dashboard keuangan ada di menu **Laporan**.
 
@@ -167,6 +170,8 @@ Untuk frontend dan API di domain berbeda, set `VITE_API_URL` saat build (misalny
 | POST | `/api/kegiatan`, `/api/kegiatan/{id}` (multipart `foto[]`, `hapus_foto[]`, `urutan_foto[]`) | bendahara |
 | DELETE | `/api/kegiatan/{id}` | bendahara |
 | GET | `/api/foto/{id}` | publik (kabar terbit) / bendahara |
+| GET | `/api/logo` | publik |
+| POST / DELETE | `/api/logo` | bendahara |
 | POST | `/api/password` | login |
 
 Setiap permintaan yang mengubah data wajib membawa header `X-Requested-With: XMLHttpRequest`, sebagai perlindungan CSRF sederhana. Sesi login memakai cookie `HttpOnly` dan `SameSite=Lax`.

@@ -49,6 +49,21 @@ async function simpanPengguna() {
 }
 
 /* Kata sandi sendiri */
+/* Logo */
+const logoMsg = ref({ t: '', ok: false }), logoSibuk = ref(false)
+async function unggahLogo(e) {
+  const f = e.target.files[0]; e.target.value = ''
+  if (!f) return
+  if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { logoMsg.value = { t: 'Gunakan file PNG, JPG, atau WEBP.', ok: false }; return }
+  logoSibuk.value = true
+  try { const fd = new FormData(); fd.append('logo', f); await api.post('/logo', fd); await muatData(); logoMsg.value = { t: 'Logo diperbarui.', ok: true } }
+  catch (err) { logoMsg.value = { t: err.message, ok: false } }
+  logoSibuk.value = false
+}
+async function hapusLogo() {
+  try { await api.del('/logo'); await muatData(); logoMsg.value = { t: 'Logo dihapus.', ok: true } } catch (err) { logoMsg.value = { t: err.message, ok: false } }
+}
+
 const pw = reactive({ lama: '', baru: '' }), pwMsg = ref({ t: '', ok: false })
 async function gantiPw() {
   try { await api.post('/password', pw); Object.assign(pw, { lama: '', baru: '' }); pwMsg.value = { t: 'Kata sandi diganti.', ok: true } }
@@ -60,7 +75,7 @@ const log = ref([])
 const AKSI = { setup: 'Menyiapkan aplikasi', akun_tambah: 'Menambah akun', akun_ubah: 'Mengubah akun', akun_hapus: 'Menghapus akun',
   trx_tambah: 'Mencatat transaksi', trx_ubah: 'Mengubah transaksi', trx_hapus: 'Menghapus transaksi',
   persetujuan_setuju: 'Menyetujui pengeluaran', persetujuan_tolak: 'Menolak pengeluaran', persetujuan_batal: 'Membatalkan keputusan',
-  pengaturan: 'Mengubah pengaturan', program_tambah: 'Membuat program', program_ubah: 'Mengubah program', program_hapus: 'Menghapus program', program_tutup: 'Menutup program', program_buka: 'Membuka kembali program', kegiatan_tambah: 'Menulis kabar kegiatan', kegiatan_ubah: 'Mengubah kabar kegiatan', kegiatan_hapus: 'Menghapus kabar kegiatan', pengguna_tambah: 'Menambah pengguna', pengguna_ubah: 'Mengubah pengguna', ganti_password: 'Mengganti kata sandi' }
+  pengaturan: 'Mengubah pengaturan', program_tambah: 'Membuat program', program_ubah: 'Mengubah program', program_hapus: 'Menghapus program', program_tutup: 'Menutup program', program_buka: 'Membuka kembali program', kegiatan_tambah: 'Menulis kabar kegiatan', kegiatan_ubah: 'Mengubah kabar kegiatan', kegiatan_hapus: 'Menghapus kabar kegiatan', logo_ubah: 'Mengganti logo', logo_hapus: 'Menghapus logo', pengguna_tambah: 'Menambah pengguna', pengguna_ubah: 'Mengubah pengguna', ganti_password: 'Mengganti kata sandi' }
 async function muatLog() { try { log.value = await api.get('/log') } catch { /* abaikan */ } }
 
 onMounted(() => { muatPengguna(); muatLog() })
@@ -68,7 +83,22 @@ onMounted(() => { muatPengguna(); muatLog() })
 
 <template>
   <section class="view">
-    <h2>Akun kas</h2>
+    <h2>Logo lembaga</h2>
+    <p class="mute">Tampil di menu atas, ikon tab browser, Beranda, dan laporan PDF. Sebaiknya berbentuk persegi, PNG dengan latar transparan.</p>
+    <div class="logo-box">
+      <span class="lp" :class="{ kosong: !state.pengaturan.logo }">
+        <img v-if="state.pengaturan.logo" :src="api.logoUrl(state.pengaturan.logo)" alt="Logo saat ini">
+        <Icon v-else n="image" :s="28" />
+      </span>
+      <div class="acts" style="margin:0">
+        <label class="btn" :class="{ dis: logoSibuk }"><Icon n="image" :s="16" />{{ logoSibuk ? 'Mengunggah…' : state.pengaturan.logo ? 'Ganti logo' : 'Unggah logo' }}
+          <input type="file" accept="image/png,image/jpeg,image/webp" class="sr" :disabled="logoSibuk" @change="unggahLogo"></label>
+        <button v-if="state.pengaturan.logo" class="ghost" type="button" @click="hapusLogo">Hapus logo</button>
+        <span class="msg" :class="logoMsg.ok ? 'ok' : 'err'">{{ logoMsg.t }}</span>
+      </div>
+    </div>
+
+    <h2 class="sec">Akun kas</h2>
     <p class="mute">Tempat uang disimpan: kas tunai dan rekening bank. Nama akun tampil di laporan publik, jadi cukup tulis nama bank tanpa nomor rekening lengkap.</p>
     <ul class="card lst">
       <li v-for="a in state.akun" :key="a.id">
@@ -146,6 +176,13 @@ onMounted(() => { muatPengguna(); muatLog() })
 </template>
 
 <style scoped>
+.logo-box{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:18px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);margin-top:12px}
+.lp{width:88px;height:88px;border-radius:20px;display:grid;place-items:center;background:repeating-conic-gradient(var(--surface-2) 0 25%,var(--surface) 0 50%) 0 0/16px 16px;border:1px solid var(--line);overflow:hidden;flex:none}
+.lp img{width:100%;height:100%;object-fit:contain}
+.lp.kosong{color:var(--mute)}
+.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.btn.dis{opacity:.6;pointer-events:none}
+.btn:has(.sr:focus-visible){outline:3px solid color-mix(in srgb,var(--ops) 60%,transparent)}
 .lst{list-style:none;margin:0;padding:4px 18px}
 .lst li{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
 .lst li:last-child{border-bottom:0}

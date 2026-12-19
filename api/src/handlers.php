@@ -747,3 +747,70 @@ function h_foto_lihat(int $id): void
     header('X-Content-Type-Options: nosniff');
     readfile($path);
 }
+
+
+/* ---------------- Logo lembaga ---------------- */
+
+/** Simpan logo: diperkecil ke sisi terpanjang 512 px, transparansi PNG/WEBP dipertahankan (disimpan sebagai PNG). */
+function simpan_logo(array $f): string
+{
+    $dir = upload_dir();
+    $base = 'logo-' . bin2hex(random_bytes(6));
+    if (function_exists('imagecreatefromstring') && $f['mime'] !== 'image/gif') {
+        $img = @imagecreatefromstring((string)file_get_contents($f['tmp']));
+        if ($img) {
+            $w = imagesx($img); $h = imagesy($img);
+            $s = min(1, 512 / max($w, $h));
+            $nw = max(1, (int)round($w * $s)); $nh = max(1, (int)round($h * $s));
+            $dst = imagecreatetruecolor($nw, $nh);
+            imagealphablending($dst, false);
+            imagesavealpha($dst, true);
+            imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
+            imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+            imagepng($dst, "$dir/$base.png", 6);
+            return "$base.png";
+        }
+    }
+    $file = $base . '.' . MIME_BUKTI[$f['mime']];
+    if (!move_uploaded_file($f['tmp'], "$dir/$file") && !copy($f['tmp'], "$dir/$file")) throw new HttpError(500, 'Logo tidak bisa disimpan.');
+    return $file;
+}
+
+function h_logo_unggah(): array
+{
+    require_role('bendahara');
+    $files = cek_upload('logo', true, 1);
+    if (!$files) throw new HttpError(422, 'Pilih file logo (PNG, JPG, atau WEBP).');
+    if ($files[0]['size'] > 3 * 1024 * 1024) throw new HttpError(422, 'Ukuran logo maksimal 3 MB.');
+    $lama = settings()['logo'];
+    $baru = simpan_logo($files[0]);
+    q("REPLACE INTO pengaturan (k, v) VALUES ('logo', ?)", [$baru]);
+    if ($lama) @unlink(upload_dir() . '/' . basename($lama));
+    catat_log('logo_ubah');
+    return settings();
+}
+
+function h_logo_hapus(): array
+{
+    require_role('bendahara');
+    $lama = settings()['logo'];
+    q("REPLACE INTO pengaturan (k, v) VALUES ('logo', '')");
+    if ($lama) @unlink(upload_dir() . '/' . basename($lama));
+    catat_log('logo_hapus');
+    return settings();
+}
+
+/** Logo bersifat publik (identitas lembaga), juga saat laporan tidak dibuka untuk publik. */
+function h_logo(): void
+{
+    $file = settings()['logo'];
+    $path = $file ? upload_dir() . '/' . basename($file) : null;
+    if (!$path || !is_file($path)) throw new HttpError(404, 'Logo belum diatur.');
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+    if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], true)) throw new HttpError(404, 'Logo tidak valid.');
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($path));
+    header('Cache-Control: public, max-age=31536000, immutable');
+    header('X-Content-Type-Options: nosniff');
+    readfile($path);
+}
