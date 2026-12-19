@@ -1,95 +1,303 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { state, isBendahara } from '../store.js'
-import { saldo, rp, bulanIni, statPembangunan, laporanTeks, dihitung } from '../laporan.js'
-import TabelTrx from '../components/TabelTrx.vue'
+import { saldo, rp, fTgl, today, bulanIni, statPembangunan, laporanTeks, dihitung, seriBulanan, kategoriKeluar, uraian, namaAkun, POS } from '../laporan.js'
+import CountUp from '../components/CountUp.vue'
+import Ring from '../components/Ring.vue'
+import Sparkline from '../components/Sparkline.vue'
+import BarTrend from '../components/BarTrend.vue'
+import Donut from '../components/Donut.vue'
+import Icon from '../components/Icon.vue'
 
 const T = () => state.trx
 const m = bulanIni()
-const sOps = computed(() => saldo(T(), (p) => p === 'ops'))
-const sBang = computed(() => saldo(T(), (p) => p === 'bang'))
-const opsBulan = computed(() => {
-  let i = 0, o = 0
-  for (const t of T()) if (t.tgl.startsWith(m) && t.pos === 'ops' && t.jenis !== 'pindah' && dihitung(t)) t.jenis === 'masuk' ? (i += t.jumlah) : (o += t.jumlah)
-  return { i, o }
+const total = computed(() => saldo(T()))
+const seri = computed(() => seriBulanan(T(), 6))
+
+const bulanIniStat = computed(() => {
+  const r = { ops: { i: 0, o: 0 }, bang: { i: 0, o: 0 }, i: 0, o: 0, n: 0 }
+  for (const t of T()) {
+    if (!t.tgl.startsWith(m) || t.jenis === 'pindah' || !dihitung(t)) continue
+    if (t.jenis === 'masuk') { if (t.kategori === 'Saldo awal') continue; r[t.pos].i += t.jumlah; r.i += t.jumlah; r.n++ }
+    else { r[t.pos].o += t.jumlah; r.o += t.jumlah }
+  }
+  return r
 })
+
+const dana = computed(() => ['ops', 'bang'].map((p) => ({
+  p, nama: POS[p], saldo: saldo(T(), (x) => x === p),
+  spark: seri.value.map((s) => s[p]),
+  i: bulanIniStat.value[p].i, o: bulanIniStat.value[p].o,
+  icon: p === 'ops' ? 'heart' : 'build',
+  ket: p === 'ops' ? 'Listrik, air, kebersihan, honor petugas, dan kegiatan rutin' : 'Pembangunan dan renovasi gedung',
+})))
+const porsi = computed(() => { const a = Math.max(0, dana.value[0].saldo), b = Math.max(0, dana.value[1].saldo); return a + b ? (a / (a + b)) * 100 : 50 })
+
 const bang = computed(() => statPembangunan(T()))
-const persen = computed(() => (state.pengaturan.target > 0 ? Math.min(100, (bang.value.kum / state.pengaturan.target) * 100) : 0))
-const pending = computed(() => T().filter((t) => t.status === 'menunggu'))
+const target = computed(() => state.pengaturan.target || 0)
+const persen = computed(() => (target.value > 0 ? Math.min(100, (bang.value.kum / target.value) * 100) : 0))
+
+const periode = ref('tahun')
+const PERIODE = { bulan: 'Bulan ini', tahun: 'Tahun ini', semua: 'Semua' }
+const awalan = computed(() => ({ bulan: m, tahun: m.slice(0, 4), semua: '' }[periode.value]))
+const kategori = computed(() => kategoriKeluar(T(), awalan.value))
+
 const perAkun = computed(() => state.akun.map((a) => {
   const o = saldo(T(), (p, x) => x === a.id && p === 'ops'), b = saldo(T(), (p, x) => x === a.id && p === 'bang')
-  return { ...a, o, b }
+  return { ...a, o, b, t: o + b }
 }))
+const pending = computed(() => T().filter((t) => t.status === 'menunggu'))
+const terbaru = computed(() => T().slice(0, 7))
+const jmlTrx = computed(() => T().filter(dihitung).length)
+const akunPersen = (a) => (a.t > 0 ? Math.max(0, (a.o / a.t) * 100) : 0)
 
-const salinMsg = ref(''), teks = ref('')
+const salinMsg = ref('')
 async function salin() {
   const t = laporanTeks(state)
-  try { await navigator.clipboard.writeText(t); salinMsg.value = 'Tersalin. Tempel di grup WhatsApp.'; teks.value = '' }
-  catch { teks.value = t; salinMsg.value = 'Salin teks di bawah ini.' }
+  try { await navigator.clipboard.writeText(t); salinMsg.value = 'Tersalin. Tempel di grup WhatsApp.' }
+  catch { salinMsg.value = 'Browser tidak mengizinkan salin otomatis.' }
+  setTimeout(() => { salinMsg.value = '' }, 3500)
 }
+const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(laporanTeks(state)))
 </script>
 
 <template>
-  <section class="view">
-    <div v-if="pending.length" class="alert">
-      <span>{{ pending.length }} pengeluaran ({{ rp(pending.reduce((a, t) => a + t.jumlah, 0)) }}) menunggu persetujuan ketua dan belum mengurangi saldo.</span>
-      <RouterLink to="/persetujuan">Lihat</RouterLink>
-    </div>
-    <div class="pos">
-      <div class="pan ops">
-        <span class="k">Dana operasional</span><span class="big num">{{ rp(sOps) }}</span>
-        <div class="mini"><span>Masuk bulan ini<b class="num">{{ rp(opsBulan.i) }}</b></span><span>Keluar bulan ini<b class="num">{{ rp(opsBulan.o) }}</b></span></div>
-        <p class="note">Untuk listrik, air, kebersihan, honor petugas, dan kegiatan rutin.</p>
-      </div>
-      <div class="pan bang">
-        <span class="k">Dana pembangunan</span><span class="big num">{{ rp(sBang) }}</span>
-        <div class="mini"><span>Terkumpul<b class="num">{{ rp(bang.kum) }}</b></span><span>Terpakai<b class="num">{{ rp(bang.pakai) }}</b></span></div>
-        <div class="prog">
-          <div class="lbl">
-            <span v-if="state.pengaturan.target > 0">{{ persen.toFixed(persen < 10 ? 1 : 0) }}% dari target terkumpul</span>
-            <span v-else>{{ isBendahara() ? 'Isi target di menu Akun & pengaturan' : 'Target belum ditetapkan' }}</span>
-            <span v-if="state.pengaturan.target > 0" class="num">Target {{ rp(state.pengaturan.target) }}</span>
+  <section class="view dash">
+    <!-- Kerangka saat memuat -->
+    <template v-if="!state.dimuat">
+      <div class="skel" style="height:240px"></div>
+      <div class="g2" style="margin-top:16px"><div class="skel" style="height:200px"></div><div class="skel" style="height:200px"></div></div>
+    </template>
+
+    <template v-else>
+      <!-- Hero -->
+      <div class="hero rise">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="hero-main">
+          <span class="eyebrow"><i class="live"></i>Diperbarui {{ fTgl(today()) }}</span>
+          <h1 class="hero-t">Saldo seluruh dana</h1>
+          <div class="hero-n"><CountUp :value="total" /></div>
+          <div class="chips">
+            <span class="chip"><Icon n="in" :s="16" />Masuk bulan ini <b class="num">{{ rp(bulanIniStat.i) }}</b></span>
+            <span class="chip"><Icon n="out" :s="16" />Keluar bulan ini <b class="num">{{ rp(bulanIniStat.o) }}</b></span>
           </div>
-          <div class="bar"><i :style="{ width: persen + '%' }"></i></div>
+        </div>
+        <div class="hero-side">
+          <div class="split" role="img" :aria-label="`Operasional ${porsi.toFixed(0)} persen, pembangunan ${(100 - porsi).toFixed(0)} persen`">
+            <span :style="{ width: porsi + '%' }"></span><span></span>
+          </div>
+          <div class="split-l">
+            <span><i class="sw ops"></i>Operasional <b class="num">{{ porsi.toFixed(0) }}%</b></span>
+            <span><i class="sw bang"></i>Pembangunan <b class="num">{{ (100 - porsi).toFixed(0) }}%</b></span>
+          </div>
+          <div class="hero-stats">
+            <div><b class="num">{{ jmlTrx }}</b><span>transaksi tercatat</span></div>
+            <div><b class="num">{{ state.akun.length }}</b><span>akun kas</span></div>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="sec">
-      <h2>Posisi uang per akun</h2>
-      <p class="mute">Di mana uang masing-masing dana disimpan.</p>
-      <div class="card">
-        <table class="stack">
-          <thead><tr><th>Akun</th><th class="r">Operasional</th><th class="r">Pembangunan</th><th class="r">Total</th></tr></thead>
-          <tbody>
-            <tr v-for="a in perAkun" :key="a.id">
-              <td data-l="Akun">{{ a.nama }} <span class="mute">· {{ a.jenis === 'bank' ? 'Bank' : 'Tunai' }}</span></td>
-              <td data-l="Operasional" class="r num">{{ rp(a.o) }}</td><td data-l="Pembangunan" class="r num">{{ rp(a.b) }}</td><td data-l="Total" class="r num"><b>{{ rp(a.o + a.b) }}</b></td>
-            </tr>
-            <tr v-if="!perAkun.length"><td colspan="4" class="empty">Belum ada akun.<template v-if="isBendahara()"> Tambahkan kas tunai dan rekening bank di menu Akun &amp; pengaturan.</template></td></tr>
-          </tbody>
-        </table>
+      <RouterLink v-if="pending.length" to="/persetujuan" class="alert rise">
+        <span class="al-i"><Icon n="clock" :s="20" /></span>
+        <span><b>{{ pending.length }} pengeluaran menunggu persetujuan ketua</b><br><span class="mute small">{{ rp(pending.reduce((a, t) => a + t.jumlah, 0)) }} belum mengurangi saldo</span></span>
+        <Icon n="arrow" :s="18" />
+      </RouterLink>
+
+      <!-- Dua dana -->
+      <div class="g2">
+        <article v-for="(d, i) in dana" :key="d.p" class="fund rise" :class="d.p" :style="{ animationDelay: 80 + i * 70 + 'ms' }">
+          <header class="fund-h">
+            <span class="fund-i"><Icon :n="d.icon" :s="20" /></span>
+            <div><h3>Dana {{ d.nama.toLowerCase() }}</h3><p class="mute small">{{ d.ket }}</p></div>
+          </header>
+          <div class="fund-n"><CountUp :value="d.saldo" /></div>
+          <Sparkline :values="d.spark" :color="`var(--${d.p})`" />
+          <div class="fund-f">
+            <span><span class="mute small">Masuk bulan ini</span><b class="num in">+{{ rp(d.i) }}</b></span>
+            <span><span class="mute small">Keluar bulan ini</span><b class="num out">−{{ rp(d.o) }}</b></span>
+          </div>
+        </article>
       </div>
-    </div>
 
-    <div class="sec">
-      <h2>Transaksi terakhir</h2>
-      <TabelTrx :rows="state.trx.slice(0, 6)" ringkas />
-      <div class="acts"><button class="ghost" @click="salin">Salin laporan untuk WhatsApp</button><span class="mute">{{ salinMsg }}</span></div>
-      <textarea v-if="teks" class="fb" readonly rows="10" :value="teks"></textarea>
-    </div>
+      <!-- Target pembangunan + arus kas -->
+      <div class="g2 g-wide">
+        <article class="card pad rise" style="animation-delay:.2s">
+          <header class="c-h"><div><h3>Progres dana pembangunan</h3><p class="mute small">Dana terkumpul dibanding target</p></div></header>
+          <div class="goal">
+            <Ring :pct="persen">
+              <b class="ring-p num">{{ target > 0 ? persen.toFixed(persen < 10 ? 1 : 0) + '%' : '—' }}</b>
+              <span class="mute small">{{ target > 0 ? 'tercapai' : 'tanpa target' }}</span>
+            </Ring>
+            <dl class="goal-l">
+              <div><dt>Terkumpul</dt><dd class="num">{{ rp(bang.kum) }}</dd></div>
+              <div><dt>Terpakai</dt><dd class="num">{{ rp(bang.pakai) }}</dd></div>
+              <div v-if="target > 0"><dt>Target</dt><dd class="num">{{ rp(target) }}</dd></div>
+              <div v-if="target > 0"><dt>Kekurangan</dt><dd class="num bang-c">{{ rp(Math.max(0, target - bang.kum)) }}</dd></div>
+              <div v-else-if="isBendahara()"><dt>Target</dt><dd><RouterLink to="/pengaturan">Isi target</RouterLink></dd></div>
+            </dl>
+          </div>
+        </article>
+        <article class="card pad rise" style="animation-delay:.26s">
+          <header class="c-h"><div><h3>Arus kas 6 bulan</h3><p class="mute small">Pemasukan dan pengeluaran seluruh dana</p></div></header>
+          <BarTrend :data="seri" />
+        </article>
+      </div>
+
+      <!-- Penggunaan dana -->
+      <article class="card pad sec rise">
+        <header class="c-h">
+          <div><h3>Ke mana dana digunakan</h3><p class="mute small">Pengeluaran per kategori</p></div>
+          <div class="seg-s" role="tablist">
+            <button v-for="(l, k) in PERIODE" :key="k" role="tab" :aria-selected="periode === k" :class="{ on: periode === k }" @click="periode = k">{{ l }}</button>
+          </div>
+        </header>
+        <Donut v-if="kategori.length" :key="periode" :items="kategori" />
+        <p v-else class="empty">Belum ada pengeluaran pada periode ini.</p>
+      </article>
+
+      <!-- Akun -->
+      <div class="sec">
+        <div class="head"><div><h2>Posisi uang</h2><p class="mute">Tempat dana disimpan saat ini.</p></div></div>
+        <div class="accs">
+          <article v-for="a in perAkun" :key="a.id" class="acc">
+            <span class="acc-i" :class="a.jenis"><Icon :n="a.jenis === 'bank' ? 'bank' : 'cash'" :s="20" /></span>
+            <div class="acc-b">
+              <span class="mute small">{{ a.jenis === 'bank' ? 'Rekening bank' : 'Kas tunai' }}</span>
+              <b>{{ a.nama }}</b>
+              <span class="acc-n num">{{ rp(a.t) }}</span>
+              <div class="mini-split"><span :style="{ width: akunPersen(a) + '%' }"></span></div>
+              <span class="mute small">Ops {{ rp(a.o) }} · Pemb. {{ rp(a.b) }}</span>
+            </div>
+          </article>
+          <p v-if="!perAkun.length" class="empty card">Belum ada akun kas.<template v-if="isBendahara()"> <RouterLink to="/pengaturan">Tambahkan sekarang</RouterLink>.</template></p>
+        </div>
+      </div>
+
+      <!-- Aktivitas terbaru + bagikan -->
+      <div class="g2 g-act sec">
+        <article class="card pad">
+          <header class="c-h"><div><h3>Aktivitas terbaru</h3></div><RouterLink to="/transaksi" class="more">Lihat semua <Icon n="arrow" :s="16" /></RouterLink></header>
+          <ul class="feed">
+            <li v-for="t in terbaru" :key="t.id" :class="{ dim: !dihitung(t) }">
+              <span class="f-i" :class="t.jenis"><Icon :n="t.jenis === 'masuk' ? 'in' : t.jenis === 'keluar' ? 'out' : 'swap'" :s="18" /></span>
+              <span class="f-b">
+                <b>{{ uraian(t, state.akun) }}</b>
+                <span class="mute small">{{ fTgl(t.tgl) }} · {{ t.jenis === 'pindah' && t.pos !== t.posKe ? 'Antar dana' : POS[t.pos] }} · {{ namaAkun(state.akun, t.akun) }}
+                  <span v-if="t.status === 'menunggu'" class="tag w">Menunggu</span><span v-else-if="t.status === 'tolak'" class="tag x">Ditolak</span>
+                  <span v-if="t.bukti.length" class="has-b"><Icon n="image" :s="13" />{{ t.bukti.length }}</span></span>
+              </span>
+              <b class="num f-n" :class="{ in: t.jenis === 'masuk', out: t.jenis === 'keluar' }">{{ t.jenis === 'masuk' ? '+' : t.jenis === 'keluar' ? '−' : '' }}{{ rp(t.jumlah) }}</b>
+            </li>
+            <li v-if="!terbaru.length" class="empty">Belum ada transaksi.</li>
+          </ul>
+        </article>
+        <article class="share">
+          <span class="share-i"><Icon n="share" :s="22" /></span>
+          <h3>Bagikan laporan</h3>
+          <p>Kirim ringkasan saldo dan rincian bulan ini ke grup jamaah atau donatur.</p>
+          <div class="acts">
+            <a :href="waLink" target="_blank" rel="noopener" class="btn">Kirim ke WhatsApp</a>
+            <button class="ghost" @click="salin"><Icon n="copy" :s="16" />Salin teks</button>
+          </div>
+          <p class="small share-m" aria-live="polite">{{ salinMsg }}</p>
+          <RouterLink to="/rekap" class="more">Unduh PDF atau Excel <Icon n="arrow" :s="16" /></RouterLink>
+        </article>
+      </div>
+    </template>
   </section>
 </template>
 
 <style>
-.pos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
-.pan{color:#fff;padding:26px;border-radius:10px;display:flex;flex-direction:column;gap:14px;min-height:260px}
-.pan.ops{background:var(--ops)}.pan.bang{background:var(--bang)}
-.pan .k{font-size:15px;font-weight:600;opacity:.85}.pan .big{font-size:clamp(34px,6vw,52px);font-weight:800;line-height:1.05}
-.pan .mini{display:flex;gap:24px;flex-wrap:wrap;font-size:15px}.pan .mini b{display:block;font-size:18px}
-.pan .note{margin:auto 0 0;opacity:.85;font-size:14px}
-.bar{height:12px;background:rgba(255,255,255,.25);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:#fff}
-.prog{margin-top:auto}.prog .lbl{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:6px;flex-wrap:wrap}
-.alert{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding:14px 18px;border-radius:10px;border:2px solid var(--warn);background:var(--card)}.alert a{font-weight:600}
-.fb{width:100%;margin-top:12px;padding:10px;border-radius:6px;border:1px solid var(--line);background:var(--card)}
+.dash .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-top:16px}
+.dash .g-wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+.dash .g-act{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media(max-width:900px){.dash .g-act{grid-template-columns:1fr}}
+.card.pad{padding:22px}
+.c-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.c-h p{margin:2px 0 0}
+
+/* Hero */
+.hero{position:relative;overflow:hidden;border-radius:26px;background:var(--hero);color:#f1f6f4;padding:clamp(24px,4vw,40px);display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:end;box-shadow:0 24px 48px -28px rgba(8,20,17,.7)}
+.hero-glow{position:absolute;inset:0;background:radial-gradient(60% 90% at 0% 0%,rgba(13,118,128,.55),transparent 60%),radial-gradient(50% 80% at 100% 100%,rgba(163,18,63,.45),transparent 60%);pointer-events:none}
+.hero>:not(.hero-glow){position:relative}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:rgba(241,246,244,.75);padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.08)}
+.live{width:8px;height:8px;border-radius:50%;background:#3ccf94;box-shadow:0 0 0 0 rgba(60,207,148,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(60,207,148,0)}100%{box-shadow:0 0 0 0 rgba(60,207,148,0)}}
+.hero-t{font-size:16px;font-weight:600;letter-spacing:0;margin-top:18px;color:rgba(241,246,244,.8)}
+.hero-n{font-size:clamp(34px,5.6vw,64px);overflow-wrap:anywhere;font-weight:800;letter-spacing:-.035em;line-height:1.05;margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.08);font-size:14px;color:rgba(241,246,244,.85)}
+.chip b{color:#fff}
+.split{display:flex;height:12px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.1)}
+.split span:first-child{background:#3fb6c0;transition:width 1.2s var(--ease)}.split span:last-child{flex:1;background:#f0668f}
+.split-l{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:rgba(241,246,244,.8)}
+.split-l b{color:#fff;margin-left:4px}
+.sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}.sw.ops{background:#3fb6c0}.sw.bang{background:#f0668f}
+.hero-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.hero-stats div{padding:14px;border-radius:14px;background:rgba(255,255,255,.06);display:flex;flex-direction:column}
+.hero-stats b{font-size:22px}.hero-stats span{font-size:12px;color:rgba(241,246,244,.7)}
+@media(max-width:760px){.hero{grid-template-columns:1fr;border-radius:22px}}
+
+/* Peringatan */
+.alert{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px 18px;border-radius:16px;background:var(--warn-soft);color:var(--ink);text-decoration:none;border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);transition:transform .2s var(--ease)}
+.alert:hover{transform:translateY(-2px)}.alert>span:nth-child(2){flex:1}
+.al-i{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--warn);color:#fff;flex:none}
+
+/* Kartu dana */
+.fund{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden;transition:transform .25s var(--ease),box-shadow .25s}
+.fund:hover{transform:translateY(-3px);box-shadow:0 18px 40px -20px rgba(15,26,23,.35)}
+.fund::before{content:"";position:absolute;left:0;top:0;right:0;height:4px}
+.fund.ops::before{background:var(--ops)}.fund.bang::before{background:var(--bang)}
+.fund-h{display:flex;gap:12px;align-items:flex-start}.fund-h p{margin:2px 0 0}
+.fund-i{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none}
+.fund.ops .fund-i{background:var(--ops-soft);color:var(--ops)}.fund.bang .fund-i{background:var(--bang-soft);color:var(--bang)}
+.fund-n{font-size:clamp(30px,4.6vw,40px);font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.fund.ops .spark{color:var(--ops)}.fund.bang .spark{color:var(--bang)}
+.fund-f{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.fund-f>span{display:flex;flex-direction:column}
+
+/* Target */
+.goal{display:flex;gap:28px;align-items:center;flex-wrap:wrap;justify-content:center}
+.ring-p{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.goal-l{flex:1 1 200px;margin:0;display:grid;gap:2px}
+.goal-l div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.goal-l div:last-child{border-bottom:0}
+.goal-l dt{color:var(--mute);font-size:14px}.goal-l dd{margin:0;font-weight:700}.bang-c{color:var(--bang)}
+
+/* Pilihan periode */
+.seg-s{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--surface-2)}
+.seg-s button{min-height:34px;padding:0 12px;border-radius:9px;background:none;color:var(--mute);font-size:13px;box-shadow:none}
+.seg-s button:hover{transform:none;box-shadow:none;color:var(--ink)}
+.seg-s button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+
+/* Akun */
+.accs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:14px}
+.acc{display:flex;gap:14px;padding:18px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.acc-i{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--surface-2)}
+.acc-i.bank{color:var(--ops)}.acc-i.tunai{color:var(--warn)}
+.acc-b{display:flex;flex-direction:column;gap:2px;flex:1}
+.acc-n{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:4px 0 6px}
+.mini-split{height:6px;border-radius:999px;background:var(--bang);overflow:hidden;margin-bottom:6px;opacity:.9}
+.mini-split span{display:block;height:100%;background:var(--ops);transition:width 1s var(--ease)}
+
+/* Aktivitas */
+.more{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;text-decoration:none;color:var(--ops)}
+.more:hover{gap:9px}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.feed li:last-child{border-bottom:0}.feed li.dim{opacity:.6}
+.f-i{width:38px;height:38px;border-radius:12px;display:grid;place-items:center}
+.f-i.masuk{background:var(--in-soft);color:var(--in)}.f-i.keluar{background:var(--out-soft);color:var(--out)}.f-i.pindah{background:var(--surface-2);color:var(--mute)}
+.f-b{display:flex;flex-direction:column;min-width:0}.f-b b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-n{font-size:15px}
+.has-b{display:inline-flex;align-items:center;gap:3px;margin-left:6px}
+@media(max-width:520px){.feed li{grid-template-columns:auto minmax(0,1fr)}.f-n{grid-column:2}}
+
+/* Bagikan */
+.share{align-self:start;border-radius:22px;padding:24px;background:#0d7680;color:#fff;display:flex;flex-direction:column;gap:8px;box-shadow:0 20px 40px -24px rgba(13,118,128,.8)}
+.share p{margin:0;opacity:.9}
+.share-i{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.16);margin-bottom:6px}
+.share .btn{background:#fff;color:#0f1a17}.share button.ghost{background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5)}
+.share .more{color:#fff;margin-top:auto;padding-top:10px}
+.share-m{min-height:20px}
 </style>

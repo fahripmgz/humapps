@@ -11,7 +11,8 @@ onBeforeUnmount(() => removeEventListener('keydown', esc))
 </script>
 
 <template>
-  <div class="lb" role="dialog" aria-label="Bukti transaksi" @click.self="emit('tutup')">
+  <Teleport to="body">
+  <div class="lb" role="dialog" aria-modal="true" aria-label="Bukti transaksi" @click.self="emit('tutup')">
     <div class="bar2"><span>{{ judul }}</span><button ref="btn" @click="emit('tutup')">Tutup</button></div>
     <div class="imgs">
       <div v-for="b in bukti" :key="b.id">
@@ -20,10 +21,12 @@ onBeforeUnmount(() => removeEventListener('keydown', esc))
       </div>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <style>
-.lb{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;flex-direction:column;z-index:10;padding:16px}
+.lb{position:fixed;inset:0;background:rgba(6,12,10,.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;flex-direction:column;z-index:100;padding:16px;animation:lbIn .2s var(--ease)}
+@keyframes lbIn{from{opacity:0}}
 .lb .bar2{display:flex;justify-content:space-between;align-items:center;color:#fff;gap:10px}.lb .bar2 button{background:#fff;color:#000}
 .lb .imgs{flex:1;overflow:auto;display:flex;gap:16px;scroll-snap-type:x mandatory;margin-top:12px}
 .lb .imgs>*{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center}

@@ -80,6 +80,35 @@ export function statPembangunan(trx) {
   return { kum, pakai }
 }
 
+/** Ringkasan n bulan terakhir: pemasukan (tanpa saldo awal), pengeluaran, dan saldo akhir tiap dana. */
+export function seriBulanan(trx, n = 6) {
+  const now = new Date(), out = []
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    const m = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+    let masuk = 0, keluar = 0
+    for (const t of trx) {
+      if (!t.tgl.startsWith(m) || !dihitung(t)) continue
+      if (t.jenis === 'masuk' && t.kategori !== 'Saldo awal') masuk += t.jumlah
+      if (t.jenis === 'keluar') keluar += t.jumlah
+    }
+    out.push({ m, label: BULAN[d.getMonth()].slice(0, 3), masuk, keluar,
+      ops: saldo(trx, (p) => p === 'ops', nextM(m)), bang: saldo(trx, (p) => p === 'bang', nextM(m)) })
+  }
+  return out
+}
+
+/** Total pengeluaran per kategori untuk transaksi dengan tanggal berawalan `awalan` ('' = semua). */
+export function kategoriKeluar(trx, awalan = '', pos = '') {
+  const o = {}
+  for (const t of trx) {
+    if (t.jenis !== 'keluar' || !dihitung(t) || !t.tgl.startsWith(awalan) || (pos && t.pos !== pos)) continue
+    const k = t.kategori || 'Lainnya'
+    o[k] = (o[k] || 0) + t.jumlah
+  }
+  return Object.entries(o).sort((a, b) => b[1] - a[1])
+}
+
 export function namaAkun(akun, id) { return akun.find((a) => a.id === id)?.nama || '(akun dihapus)' }
 
 export function uraian(t, akun) {

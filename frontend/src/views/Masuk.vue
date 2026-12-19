@@ -25,7 +25,7 @@ async function kirim() {
 </script>
 
 <template>
-  <section class="view masuk">
+  <section class="view login-v">
     <template v-if="state.user">
       <h2>Anda sudah masuk</h2>
       <p>Sebagai {{ state.user.nama }} ({{ state.user.peran }}). <RouterLink to="/">Kembali ke ringkasan</RouterLink></p>
@@ -45,5 +45,6 @@ async function kirim() {
 </template>
 
 <style>
-.masuk{max-width:520px}
+.login-v{max-width:460px;margin:0 auto;padding-top:48px}
+.login-v h2{font-size:30px}.login-v .f{grid-template-columns:1fr}
 </style>

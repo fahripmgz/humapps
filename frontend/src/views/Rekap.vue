@@ -60,13 +60,14 @@ async function ekspor(jenis) {
 
 <style>
 .rk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
-.rk .card{padding:20px}.rk h3{padding-bottom:12px;border-bottom:4px solid}.rk .ops h3{border-color:var(--ops)}.rk .bang h3{border-color:var(--bang)}
+.rk .card{padding:22px;border-radius:22px}.rk h3{padding-bottom:12px;border-bottom:4px solid}.rk .ops h3{border-color:var(--ops)}.rk .bang h3{border-color:var(--bang)}
 .ln{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .ln.b{font-weight:800;border-bottom:0;margin-top:12px;border-top:2px solid var(--ink)}
 .grp{margin:16px 0 4px;font-size:13px;font-weight:600;color:var(--mute)}
 .kb{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 0;font-size:15px}
-.kb .tr{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.kb .tr i{display:block;height:100%}
+.kb .tr{height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden}.kb .tr i{display:block;height:100%;border-radius:5px;transform-origin:left;animation:growx .9s var(--ease) both}
+@keyframes growx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .none{font-size:15px;padding:4px 0}
-.ex{background:var(--ink);color:var(--bg);border-radius:10px;padding:18px 20px;margin-top:24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.ex h3{flex:1 1 100%;font-size:17px}.ex select{min-height:44px;padding:0 12px;border-radius:6px;border:0;background:var(--bg);color:var(--ink)}.ex button{background:var(--bg);color:var(--ink)}
+.ex{background:var(--hero);color:#f1f6f4;border-radius:22px;padding:18px 20px;margin-top:24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.ex h3{flex:1 1 100%;font-size:17px}.ex select{min-height:44px;padding:0 12px;border-radius:12px;border:0;background:rgba(255,255,255,.1);color:#fff}.ex select option{color:#000}.ex button{background:#fff;color:#0f1a17}
 </style>

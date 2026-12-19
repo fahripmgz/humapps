@@ -136,11 +136,11 @@ async function simpan() {
 
 <style>
 .seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg label{flex-direction:row!important;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:6px;cursor:pointer}
-.seg input{min-height:0!important;accent-color:var(--in)}.seg label:has(input:checked){border-color:var(--ink);background:var(--bg)}
+.seg label{flex-direction:row!important;align-items:center;gap:8px;min-height:46px;padding:0 18px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer;transition:all .2s}
+.seg input{min-height:0!important;accent-color:var(--in)}.seg label:has(input:checked){border-color:var(--ops);background:var(--ops-soft);color:var(--ops)}
 .file{margin:8px 0;min-height:0!important;border:0!important;padding:0!important;background:none!important}
 .thumbs{display:flex;gap:10px;flex-wrap:wrap}
-.th{position:relative;width:84px;height:84px;border-radius:6px;overflow:hidden;border:1.5px solid var(--line);background:var(--bg);display:grid;place-items:center;font-size:12px;font-weight:600}
+.th{position:relative;width:84px;height:84px;border-radius:12px;overflow:hidden;border:1.5px solid var(--line);background:var(--bg);display:grid;place-items:center;font-size:12px;font-weight:600}
 .th img{width:100%;height:100%;object-fit:cover}
 .th button{position:absolute;top:2px;right:2px;min-height:26px;width:26px;padding:0;border-radius:13px;font-size:14px;line-height:1}
 </style>
