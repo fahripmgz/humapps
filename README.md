@@ -48,11 +48,12 @@ cp .env.example .env          # lalu ganti DB_PASS dan DB_ROOT_PASS
 docker compose up -d --build
 ```
 
-Buka **http://localhost:8080**. Halaman **Siapkan aplikasi** muncul untuk membuat akun bendahara pertama.
+Buka **http://localhost:8082**. Halaman **Siapkan aplikasi** muncul untuk membuat akun bendahara pertama.
 
 Yang terjadi saat `docker compose up`:
 - **db** (MySQL 8.4): saat pertama kali dibuat, database dibentuk dan `database/schema.sql` di-import otomatis.
 - **app** (PHP 8.3 + Apache): frontend Vue di-build di dalam image, jadi Node.js tidak perlu terpasang di komputer Anda.
+- Port bisa diubah di `.env`: `APP_PORT` (aplikasi, default 8082), `PMA_PORT` (phpMyAdmin, default 8083), dan `DB_HOST_PORT` (MySQL, default 3308, hanya bisa diakses dari komputer itu sendiri).
 - Data tersimpan di dua volume: `db-data` (database) dan `bukti` (foto/nota). Keduanya tetap aman saat container dihapus atau di-rebuild.
 
 Perintah yang sering dipakai:
@@ -60,7 +61,7 @@ Perintah yang sering dipakai:
 ```bash
 docker compose logs -f app                  # lihat log
 docker compose up -d --build                # perbarui setelah git pull
-docker compose --profile tools up -d        # tambah phpMyAdmin di http://localhost:8081
+docker compose --profile tools up -d        # tambah phpMyAdmin di http://localhost:8083
 docker compose down                         # hentikan (data tetap ada)
 
 # Cadangkan database dan foto

@@ -1,6 +1,6 @@
 # Jalankan:  cp .env.example .env   (lalu ganti kata sandinya)
 #            docker compose up -d --build
-# Buka:      http://localhost:8080
+# Buka:      http://localhost:8082
 services:
   db:
     image: mysql:8.4
@@ -12,6 +12,9 @@ services:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:?Isi DB_ROOT_PASS di file .env}
       TZ: ${TZ:-Asia/Jakarta}
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    # Akses MySQL dari komputer ini saja (DBeaver/HeidiSQL): host 127.0.0.1, port DB_HOST_PORT
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-3308}:3306"
     volumes:
       - db-data:/var/lib/mysql
       # Skema otomatis di-import saat database pertama kali dibuat
@@ -40,11 +43,11 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       TZ: ${TZ:-Asia/Jakarta}
     ports:
-      - "${APP_PORT:-8080}:80"
+      - "${APP_PORT:-8082}:80"
     volumes:
       - bukti:/var/www/storage/bukti
 
-  # Opsional: docker compose --profile tools up -d  ->  http://localhost:8081
+  # Opsional: docker compose --profile tools up -d  ->  http://localhost:8083
   phpmyadmin:
     image: phpmyadmin:5
     profiles: ["tools"]
@@ -54,7 +57,7 @@ services:
       PMA_HOST: db
       UPLOAD_LIMIT: 64M
     ports:
-      - "${PMA_PORT:-8081}:80"
+      - "${PMA_PORT:-8083}:80"
 
 volumes:
   db-data:
