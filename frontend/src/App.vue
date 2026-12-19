@@ -21,6 +21,24 @@ const menu = computed(() => [
   ...(isBendahara() ? [{ to: '/catat', label: 'Catat', icon: 'plus', primary: true }, { to: '/pengaturan', label: 'Pengaturan', icon: 'sliders' }] : []),
 ])
 
+// Menu bawah di HP: maksimal 5 item supaya lega
+const menuHp = computed(() => {
+  const ada = (to) => menu.value.find((m) => m.to === to)
+  if (isBendahara()) return [
+    { to: '/', label: 'Beranda', icon: 'home', exact: true },
+    { to: '/transaksi', label: 'Riwayat', icon: 'list' },
+    { to: '/catat', label: 'Catat', icon: 'plus', primary: true },
+    { to: '/rekap', label: 'Rekap', icon: 'chart' },
+    { to: '/pengaturan', label: 'Atur', icon: 'sliders' },
+  ]
+  return [
+    { to: '/', label: 'Beranda', icon: 'home', exact: true },
+    { to: '/rekap', label: 'Rekap', icon: 'chart' },
+    { to: '/transaksi', label: 'Riwayat', icon: 'list' },
+    ...(ada('/persetujuan') ? [{ ...ada('/persetujuan'), label: state.user?.peran === 'ketua' ? 'Setujui' : 'Persetujuan' }] : []),
+  ]
+})
+
 watch(() => state.pengaturan.nama, (n) => { document.title = n ? `Kas ${n}` : 'Laporan kas donasi' })
 
 onMounted(async () => {
@@ -75,12 +93,11 @@ async function keluar() {
   </main>
 
   <nav class="tabbar" aria-label="Menu">
-    <RouterLink v-for="m in menu.filter((x) => x.to !== '/pengaturan')" :key="m.to" :to="m.to" :class="{ cta: m.primary }"
+    <RouterLink v-for="m in menuHp" :key="m.to" :to="m.to" :class="{ cta: m.primary }"
       :exact-active-class="m.exact ? 'on' : ''" :active-class="m.exact ? '' : 'on'">
       <span class="tb-i"><Icon :n="m.icon" :s="21" /><b v-if="m.badge" class="badge">{{ m.badge }}</b></span>
       <span>{{ m.label }}</span>
     </RouterLink>
-    <RouterLink v-if="isBendahara()" to="/pengaturan" active-class="on"><span class="tb-i"><Icon n="sliders" :s="21" /></span><span>Atur</span></RouterLink>
   </nav>
 </template>
 
@@ -90,7 +107,7 @@ async function keluar() {
 .brand{display:flex;align-items:center;gap:12px;text-decoration:none;flex:0 1 auto}
 .mark{width:36px;height:36px;border-radius:11px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;flex:none;box-shadow:var(--shadow)}
 .mark i:first-child{background:var(--ops)}.mark i:last-child{background:var(--bang)}
-.brand-t{display:flex;flex-direction:column;line-height:1.15}.brand-t b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brand-t small{color:var(--mute);font-size:12px}
+.brand-t{display:flex;flex-direction:column;line-height:1.15}.brand-t b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brand-t small{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tabs{display:flex;gap:4px;margin:0 auto;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
 .tabs a{display:flex;align-items:center;gap:7px;padding:8px 13px;border-radius:10px;text-decoration:none;font-size:14px;font-weight:600;color:var(--mute);transition:background .2s,color .2s;white-space:nowrap}
 .tabs a:hover{color:var(--ink);background:var(--surface-2)}
@@ -106,14 +123,18 @@ async function keluar() {
 .tabbar{display:none}
 @media(max-width:1020px){.who{display:none}}
 @media(max-width:1180px){.theme-l{display:none}.theme{width:40px;padding:0}}
+@media(max-width:400px){.brand-t small{display:none}}
 @media(max-width:860px){
   .tabs{display:none}
   .brand{flex:1}
   .hide-sm{display:none}
+  .hdr-in{min-height:60px;gap:10px}
+  .brand-t b{font-size:15px}
   .tabbar{display:flex;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;justify-content:space-around;padding:6px;border-radius:20px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);box-shadow:0 12px 32px -12px rgba(0,0,0,.35)}
   .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:14px;text-decoration:none;font-size:11px;font-weight:600;color:var(--mute);transition:background .2s,color .2s}
   .tabbar a.on{color:var(--ink);background:var(--surface-2)}
-  .tabbar a.cta .tb-i{background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 10px}
+  .tabbar a.cta .tb-i{background:var(--ink);color:var(--bg);border-radius:14px;width:46px;height:34px;margin-top:-2px}
+  .tabbar a.cta.on{background:none}
   .tb-i{position:relative;display:grid;place-items:center}.tb-i .badge{position:absolute;top:-6px;right:-12px}
 }
 </style>

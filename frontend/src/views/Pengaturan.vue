@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { state, muatData } from '../store.js'
 import { api } from '../api.js'
 import { rp, saldo, angka, formatAngka } from '../laporan.js'
+import Icon from '../components/Icon.vue'
 
 /* Akun kas */
 const akunBaru = reactive({ nama: '', jenis: 'tunai' })
@@ -69,19 +70,15 @@ onMounted(() => { muatPengguna(); muatLog() })
   <section class="view">
     <h2>Akun kas</h2>
     <p class="mute">Tempat uang disimpan: kas tunai dan rekening bank. Nama akun tampil di laporan publik, jadi cukup tulis nama bank tanpa nomor rekening lengkap.</p>
-    <div class="card">
-      <table class="stack">
-        <thead><tr><th>Nama akun</th><th>Jenis</th><th class="r">Saldo</th><th></th></tr></thead>
-        <tbody>
-          <tr v-for="a in state.akun" :key="a.id">
-            <td data-l="Nama akun">{{ a.nama }}</td><td data-l="Jenis">{{ a.jenis === 'bank' ? 'Rekening bank' : 'Tunai' }}</td>
-            <td data-l="Saldo" class="r num">{{ rp(saldo(state.trx, (p, x) => x === a.id)) }}</td>
-            <td class="r"><span v-if="dipakai(a.id)" class="mute small">Dipakai di transaksi</span><button v-else class="link" @click="hapusAkun(a)">Hapus</button></td>
-          </tr>
-          <tr v-if="!state.akun.length"><td colspan="4" class="empty">Belum ada akun. Tambahkan minimal satu, misalnya "Kas tunai".</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <ul class="card lst">
+      <li v-for="a in state.akun" :key="a.id">
+        <span class="li-i" :class="a.jenis"><Icon :n="a.jenis === 'bank' ? 'bank' : 'cash'" :s="18" /></span>
+        <span class="li-b"><b>{{ a.nama }}</b><span class="mute small">{{ a.jenis === 'bank' ? 'Rekening bank' : 'Kas tunai' }}</span></span>
+        <span class="li-r"><b class="num">{{ rp(saldo(state.trx, (p, x) => x === a.id)) }}</b>
+          <span v-if="dipakai(a.id)" class="mute small">Dipakai di transaksi</span><button v-else class="link sm" @click="hapusAkun(a)">Hapus</button></span>
+      </li>
+      <li v-if="!state.akun.length" class="empty">Belum ada akun. Tambahkan minimal satu, misalnya "Kas tunai".</li>
+    </ul>
     <form class="f" @submit.prevent="tambahAkun">
       <label>Nama akun baru<input v-model="akunBaru.nama" placeholder="Contoh: Rekening BSI" required maxlength="100"></label>
       <label>Jenis<select v-model="akunBaru.jenis"><option value="tunai">Tunai</option><option value="bank">Rekening bank</option></select></label>
@@ -101,18 +98,13 @@ onMounted(() => { muatPengguna(); muatLog() })
 
     <h2 class="sec">Pengguna</h2>
     <p class="mute">Bendahara mencatat transaksi dan mengatur aplikasi. Ketua menyetujui pengeluaran. Jamaah tidak perlu akun untuk melihat laporan.</p>
-    <div class="card">
-      <table class="stack">
-        <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Status</th><th></th></tr></thead>
-        <tbody>
-          <tr v-for="u in pengguna" :key="u.id">
-            <td data-l="Nama">{{ u.nama }}</td><td data-l="Username">{{ u.username }}</td><td data-l="Peran">{{ u.peran }}</td>
-            <td data-l="Status">{{ +u.aktif ? 'Aktif' : 'Nonaktif' }}</td>
-            <td class="r"><button class="link k" @click="mulaiEdit(u)">Ubah</button></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <ul class="card lst">
+      <li v-for="u in pengguna" :key="u.id">
+        <span class="li-i av">{{ u.nama.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() }}</span>
+        <span class="li-b"><b>{{ u.nama }}</b><span class="mute small">@{{ u.username }} · <span class="cap">{{ u.peran }}</span><template v-if="!+u.aktif"> · nonaktif</template></span></span>
+        <span class="li-r"><button class="ghost sm" @click="mulaiEdit(u)">Ubah</button></span>
+      </li>
+    </ul>
     <form v-if="edit" class="f" @submit.prevent="simpanPengguna">
       <h3 class="full">Ubah {{ edit.username }}</h3>
       <label>Nama<input v-model="edit.nama" required maxlength="100"></label>
@@ -139,14 +131,27 @@ onMounted(() => { muatPengguna(); muatLog() })
 
     <h2 class="sec">Log aktivitas</h2>
     <p class="mute">200 aktivitas terakhir: siapa mencatat, mengubah, menghapus, atau menyetujui.</p>
-    <div class="card scroll">
-      <table>
-        <thead><tr><th>Waktu</th><th>Oleh</th><th>Aktivitas</th><th>Ref</th></tr></thead>
-        <tbody>
-          <tr v-for="l in log" :key="l.id"><td class="num">{{ l.dibuat }}</td><td>{{ l.oleh || '-' }}</td><td>{{ AKSI[l.aksi] || l.aksi }}</td><td class="num">{{ l.ref_id ? '#' + l.ref_id : '' }}</td></tr>
-          <tr v-if="!log.length"><td colspan="4" class="empty">Belum ada aktivitas.</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <ul class="card lst log">
+      <li v-for="l in log" :key="l.id">
+        <span class="li-b"><b>{{ AKSI[l.aksi] || l.aksi }}<span v-if="l.ref_id" class="mute"> #{{ l.ref_id }}</span></b><span class="mute small">{{ l.oleh || 'Sistem' }} · {{ l.dibuat.slice(0, 16) }}</span></span>
+      </li>
+      <li v-if="!log.length" class="empty">Belum ada aktivitas.</li>
+    </ul>
   </section>
 </template>
+
+<style scoped>
+.lst{list-style:none;margin:0;padding:4px 18px}
+.lst li{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.lst li:last-child{border-bottom:0}
+.li-i{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--surface-2)}
+.li-i.bank{color:var(--ops)}.li-i.tunai{color:var(--warn)}
+.li-i.av{border-radius:50%;background:var(--ops-soft);color:var(--ops);font-weight:800;font-size:13px}
+.li-b{flex:1;display:flex;flex-direction:column;min-width:0;line-height:1.35}
+.li-b b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li-r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+.cap{text-transform:capitalize}
+.log{max-height:520px;overflow:auto}
+.log li{padding:10px 0}
+.log b{font-size:14px;font-weight:600}
+</style>

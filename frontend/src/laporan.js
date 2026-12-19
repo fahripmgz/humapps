@@ -19,6 +19,7 @@ export const today = () => { const d = new Date(); return `${d.getFullYear()}-${
 export const bulanIni = () => today().slice(0, 7)
 export const rp = (n) => (n < 0 ? '−' : '') + 'Rp ' + Math.abs(Math.round(n || 0)).toLocaleString('id-ID')
 export const fTgl = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${+d} ${BULAN[m - 1].slice(0, 3)} ${y}` }
+export const fTglPendek = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${+d} ${BULAN[m - 1].slice(0, 3)}` + (y === String(new Date().getFullYear()) ? '' : ` ${y}`) }
 export const fBln = (m) => { const [y, mm] = m.split('-'); return `${BULAN[mm - 1]} ${y}` }
 export const nextM = (m) => { const [y, mm] = m.split('-').map(Number); return (mm === 12 ? `${y + 1}-01` : `${y}-${pad(mm + 1)}`) + '-01' }
 export const angka = (s) => +String(s ?? '').replace(/[^\d]/g, '') || 0

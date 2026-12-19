@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { state, muatData } from '../store.js'
 import { api } from '../api.js'
 import { KATEGORI, today, angka, formatAngka } from '../laporan.js'
+import Icon from '../components/Icon.vue'
 
 const route = useRoute(), router = useRouter()
 const kosong = () => ({ jenis: 'masuk', tgl: today(), pos: 'ops', akun: '', posKe: 'bang', akunKe: '', kategori: '', jumlah: '', ket: '' })
@@ -109,9 +110,8 @@ async function simpan() {
         <datalist id="kat-list"><option v-for="k in kategoriList" :key="k" :value="k" /></datalist></label>
       <label>Jumlah (Rp)<input :value="f.jumlah" inputmode="numeric" placeholder="0" required @input="onJumlah"></label>
       <label class="full">Keterangan<input v-model="f.ket" maxlength="500" placeholder="Contoh: Semen 50 sak, Toko Bangunan Jaya"></label>
-      <div class="full">
-        <label for="foto">Foto bukti / nota <span class="mute" style="font-weight:400">(foto atau PDF, boleh lebih dari satu)</span></label>
-        <input id="foto" type="file" accept="image/*,application/pdf" multiple class="file" @change="pilihFile">
+      <div class="full up">
+        <span class="up-l">Foto bukti / nota <span class="mute">(opsional)</span></span>
         <div class="thumbs">
           <div v-for="(b, i) in lama" :key="'l' + b.id" class="th">
             <img v-if="b.tipe === 'img'" :src="api.buktiUrl(b.id)" alt="Bukti"><span v-else>PDF</span>
@@ -121,7 +121,10 @@ async function simpan() {
             <img v-if="b.prev" :src="b.prev" alt="Bukti baru"><span v-else>PDF</span>
             <button type="button" aria-label="Lepas bukti" @click="lepasBaru(i)">×</button>
           </div>
+          <label class="add" for="foto"><Icon n="camera" :s="22" /><span>Tambah</span></label>
         </div>
+        <input id="foto" type="file" accept="image/*,application/pdf" multiple class="sr" @change="pilihFile">
+        <span class="mute small">Foto nota atau kuitansi (bisa langsung dari kamera), atau file PDF. Boleh lebih dari satu.</span>
       </div>
       <p v-if="perluApv" class="full mute" style="margin:0">Pengeluaran ini perlu persetujuan ketua. Saldo baru berkurang setelah disetujui.</p>
       <div class="full acts" style="margin:0">
@@ -135,12 +138,22 @@ async function simpan() {
 </template>
 
 <style scoped>
-.seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg label{flex-direction:row!important;align-items:center;gap:8px;min-height:46px;padding:0 18px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer;transition:all .2s}
-.seg input{min-height:0!important;accent-color:var(--in)}.seg label:has(input:checked){border-color:var(--ops);background:var(--ops-soft);color:var(--ops)}
-.file{margin:8px 0;min-height:0!important;border:0!important;padding:0!important;background:none!important}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px;border-radius:14px;background:var(--surface-2)}
+.seg label{flex-direction:row;justify-content:center;align-items:center;text-align:center;min-height:44px;padding:6px 10px;border-radius:11px;cursor:pointer;font-weight:700;color:var(--mute);transition:background .2s,color .2s,box-shadow .2s;line-height:1.2}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.seg label:has(input[value=masuk]:checked){color:var(--in)}.seg label:has(input[value=keluar]:checked){color:var(--out)}.seg label:has(input[value=pindah]:checked){color:var(--ops)}
+.seg label:has(input:focus-visible){outline:3px solid color-mix(in srgb,var(--ops) 60%,transparent)}
+.up{display:flex;flex-direction:column;gap:8px}
+.up-l{font-size:14px;font-weight:600}
+.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .thumbs{display:flex;gap:10px;flex-wrap:wrap}
-.th{position:relative;width:84px;height:84px;border-radius:12px;overflow:hidden;border:1.5px solid var(--line);background:var(--bg);display:grid;place-items:center;font-size:12px;font-weight:600}
+.th,.add{position:relative;width:84px;height:84px;border-radius:14px;overflow:hidden;display:grid;place-items:center;font-size:12px;font-weight:700}
+.th{border:1.5px solid var(--line);background:var(--bg)}
 .th img{width:100%;height:100%;object-fit:cover}
-.th button{position:absolute;top:2px;right:2px;min-height:26px;width:26px;padding:0;border-radius:13px;font-size:14px;line-height:1}
+.th button{position:absolute;top:4px;right:4px;min-height:24px;width:24px;padding:0;border-radius:12px;font-size:14px;line-height:1;background:rgba(0,0,0,.6);color:#fff}
+.add{border:2px dashed var(--line);color:var(--ops);cursor:pointer;flex-direction:column;align-content:center;gap:4px;font-weight:700;transition:border-color .2s,background .2s}
+.add:hover{border-color:var(--ops);background:var(--ops-soft)}
+#foto:focus-visible+span,.up:focus-within .add{border-color:var(--ops)}
+@media(max-width:480px){.seg label{font-size:13px;padding:6px}}
 </style>
