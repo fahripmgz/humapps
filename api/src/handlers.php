@@ -182,6 +182,7 @@ function h_trx_simpan(?int $id = null): array
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl) || !checkdate((int)substr($tgl, 5, 2), (int)substr($tgl, 8, 2), (int)substr($tgl, 0, 4))) {
         throw new HttpError(422, 'Tanggal tidak valid.');
     }
+    if ($tgl > date('Y-m-d')) throw new HttpError(422, 'Tanggal transaksi tidak boleh melewati hari ini.');
     $jenis = enum_in('jenis', JENIS);
     $pos = str_in('pos', 30, true);
     pos_aktif($pos);

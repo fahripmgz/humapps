@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
 import { state } from '../store.js'
-import { rp, fBln, months, rekap, bulanIni } from '../laporan.js'
+import { rp, fBln, months, rekap, bulanIni, arusBulan } from '../laporan.js'
 import { eksporExcel, eksporPdf } from '../ekspor.js'
 import Icon from '../components/Icon.vue'
 
@@ -20,7 +20,8 @@ const blok = computed(() => posTampil.value.map((ps) => {
   const urut = (o) => Object.entries(o).sort((a, b) => b[1] - a[1])
   return { p, nama: ps.jenis === 'tetap' ? 'Dana ' + ps.nama.toLowerCase() : ps.nama, warna: ps.warna, tutup: ps.status === 'ditutup', r, mx, masuk: urut(r.inK), keluar: urut(r.outK), selisih: r.ti - r.to, icon: p === 'ops' ? 'heart' : p === 'bang' ? 'build' : 'hand' }
 }))
-const total = computed(() => blok.value.reduce((a, b) => ({ awal: a.awal + b.r.awal, ti: a.ti + b.r.ti, to: a.to + b.r.to, akhir: a.akhir + b.r.akhir }), { awal: 0, ti: 0, to: 0, akhir: 0 }))
+// Total seluruh dana: pindahan antar dana saling meniadakan, jadi tidak dihitung sebagai pemasukan/pengeluaran
+const total = computed(() => { const a = arusBulan(state.trx, bln.value); return { awal: a.awal, ti: a.masuk, to: a.keluar, akhir: a.akhir } })
 
 const sibuk = ref(''), msg = ref('')
 async function ekspor(jenis) {

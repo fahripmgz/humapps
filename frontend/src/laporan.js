@@ -130,6 +130,29 @@ export function realisasiAlokasi(trx, kode) {
   return { per, tanpa }
 }
 
+/**
+ * Arus dana pada bulan m (YYYY-MM). Untuk satu pos (kode), masuk/keluar termasuk saldo awal dan
+ * pindahan dari/ke pos lain, sehingga: saldoAwal + masuk - keluar = saldoAkhir.
+ * Tanpa kode (seluruh dana): pindahan antar pos saling meniadakan sehingga tidak dihitung.
+ */
+export function arusBulan(trx, m, kode = null) {
+  const r = { masuk: 0, keluar: 0, saldoAwal: 0, pindahMasuk: 0, pindahKeluar: 0 }
+  for (const t of trx) {
+    if (!t.tgl.startsWith(m) || !dihitung(t)) continue
+    const j = +t.jumlah
+    if (t.jenis === 'masuk' && (!kode || t.pos === kode)) { r.masuk += j; if (t.kategori === 'Saldo awal') r.saldoAwal += j }
+    else if (t.jenis === 'keluar' && (!kode || t.pos === kode)) r.keluar += j
+    else if (t.jenis === 'pindah' && kode && t.pos !== t.posKe) {
+      if (t.posKe === kode) { r.masuk += j; r.pindahMasuk += j }
+      if (t.pos === kode) { r.keluar += j; r.pindahKeluar += j }
+    }
+  }
+  const f = kode ? (p) => p === kode : () => true
+  r.awal = m ? saldo(trx, f, m + '-01') : 0
+  r.akhir = m ? saldo(trx, f, nextM(m)) : saldo(trx, f)
+  return r
+}
+
 /** Ringkasan n bulan terakhir: pemasukan (tanpa saldo awal), pengeluaran, dan saldo akhir tiap dana. */
 export function seriBulanan(trx, n = 6) {
   const now = new Date(), out = []
@@ -139,7 +162,7 @@ export function seriBulanan(trx, n = 6) {
     let masuk = 0, keluar = 0
     for (const t of trx) {
       if (!t.tgl.startsWith(m) || !dihitung(t)) continue
-      if (t.jenis === 'masuk' && t.kategori !== 'Saldo awal') masuk += t.jumlah
+      if (t.jenis === 'masuk') masuk += t.jumlah
       if (t.jenis === 'keluar') keluar += t.jumlah
     }
     const sp = {}

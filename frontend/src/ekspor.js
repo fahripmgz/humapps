@@ -1,5 +1,5 @@
 // Ekspor laporan ke Excel dan PDF di browser. Pustaka dimuat saat tombol ditekan.
-import { POS, JENIS, rp, fTgl, fBln, today, rekap, saldo, statPos, statPembangunan, realisasiAlokasi, namaAkun } from './laporan.js'
+import { POS, JENIS, rp, fTgl, fBln, today, rekap, arusBulan, saldo, statPos, statPembangunan, realisasiAlokasi, namaAkun } from './laporan.js'
 
 const hexRgb = (h) => { const n = parseInt(String(h || '#1a1817').slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255] }
 
@@ -30,7 +30,8 @@ function siapkan(st, m) {
   const nama = st.pengaturan.nama || 'Kas donasi'
   const file = `Laporan kas ${st.pengaturan.nama || ''} ${per}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim()
   const rk = Object.fromEntries(pos.map((p) => [p.kode, rekap(st.trx, p.kode, m)]))
-  const tot = Object.values(rk).reduce((a, x) => ({ awal: a.awal + x.awal, ti: a.ti + x.ti, to: a.to + x.to, akhir: a.akhir + x.akhir }), { awal: 0, ti: 0, to: 0, akhir: 0 })
+  // Total seluruh dana tanpa pindahan antar dana (saling meniadakan)
+  const ab = arusBulan(st.trx, m), tot = { awal: ab.awal, ti: ab.masuk, to: ab.keluar, akhir: ab.akhir }
   // Posisi per akun: kolom per pos yang masih punya saldo
   const posSaldo = st.pos.filter((p) => st.akun.some((a) => saldo(st.trx, (x, y) => x === p.kode && y === a.id) !== 0))
   const akunHead = ['Posisi per akun (saat ini)', ...posSaldo.map((p) => p.nama), 'Total']
@@ -62,7 +63,8 @@ export async function eksporExcel(st, m) {
   const ring = [[E.nama], ['Laporan kas · ' + E.per], ['Dibuat ' + fTgl(today())], [],
     ['Dana', 'Saldo awal', 'Pemasukan', 'Pengeluaran', 'Saldo akhir'],
     ...E.pos.map((p) => [p.nama, E.rk[p.kode].awal, E.rk[p.kode].ti, E.rk[p.kode].to, E.rk[p.kode].akhir]),
-    ['Total', E.tot.awal, E.tot.ti, E.tot.to, E.tot.akhir],
+    ['Total seluruh dana*', E.tot.awal, E.tot.ti, E.tot.to, E.tot.akhir],
+    ['* Total tidak menghitung pindahan antar dana, karena hanya berpindah pos.'],
     [], E.akunHead, ...E.akunRows]
   const ws1 = X.utils.aoa_to_sheet(ring); ws1['!cols'] = [{ wch: 32 }, ...E.akunHead.slice(1).map(() => ({ wch: 16 })), { wch: 16 }]
   X.utils.book_append_sheet(wb, ws1, 'Ringkasan')
@@ -111,10 +113,12 @@ export async function eksporPdf(st, m) {
     startY: 86, margin: M, headStyles: { fillColor: ink }, columnStyles: kanan([1, 2, 3, 4]),
     head: [['Dana', 'Saldo awal', 'Pemasukan', 'Pengeluaran', 'Saldo akhir']],
     body: [...E.pos.map((p) => { const x = E.rk[p.kode]; return [p.nama, r(x.awal), r(x.ti), r(x.to), r(x.akhir)] }),
-      ['Total', r(E.tot.awal), r(E.tot.ti), r(E.tot.to), r(E.tot.akhir)]],
+      ['Total seluruh dana*', r(E.tot.awal), r(E.tot.ti), r(E.tot.to), r(E.tot.akhir)]],
     didParseCell: (d) => { if (d.section === 'body' && d.row.index === E.pos.length) d.cell.styles.fontStyle = 'bold' },
   })
-  let y = doc.lastAutoTable.finalY + 18
+  doc.setFontSize(8); doc.setTextColor(110)
+  doc.text('* Total tidak menghitung pindahan antar dana, karena hanya berpindah pos.', 40, doc.lastAutoTable.finalY + 12)
+  let y = doc.lastAutoTable.finalY + 30
   const bang = st.pos.find((p) => p.kode === 'bang')
   if (bang?.target > 0) {
     const { kum } = statPembangunan(st.trx)

@@ -78,6 +78,8 @@ async function simpan() {
   msg.value = ''; ok.value = false
   if (!f.akun) return (msg.value = 'Tambahkan akun kas dulu di menu Akun & pengaturan.')
   if (!angka(f.jumlah)) return (msg.value = 'Jumlah belum diisi.')
+  if (!f.tgl) return (msg.value = 'Tanggal belum diisi.')
+  if (f.tgl > today()) return (msg.value = 'Tanggal transaksi tidak boleh melewati hari ini.')
   if (f.jenis === 'pindah' && f.pos === f.posKe && +f.akun === +f.akunKe) return (msg.value = 'Asal dan tujuan tidak boleh sama.')
   sibuk.value = true
   try {
@@ -104,13 +106,13 @@ async function simpan() {
 <template>
   <section class="view">
     <h2>{{ editId ? 'Ubah transaksi' : 'Catat transaksi' }}</h2>
-    <form class="f" autocomplete="off" @submit.prevent="simpan">
+    <form class="f" autocomplete="off" novalidate @submit.prevent="simpan">
       <div class="full seg" role="radiogroup" aria-label="Jenis transaksi">
         <label><input v-model="f.jenis" type="radio" value="masuk"> Pemasukan</label>
         <label><input v-model="f.jenis" type="radio" value="keluar"> Pengeluaran</label>
         <label><input v-model="f.jenis" type="radio" value="pindah"> Pindah dana / setor</label>
       </div>
-      <label>Tanggal<input v-model="f.tgl" type="date" required></label>
+      <label>Tanggal<input v-model="f.tgl" type="date" :max="today()" required></label>
       <label>{{ f.jenis === 'pindah' ? 'Dari dana' : 'Dana' }}
         <select v-model="f.pos">
           <optgroup label="Pos tetap"><option v-for="p in tetapList" :key="p.kode" :value="p.kode">{{ p.nama }}</option></optgroup>

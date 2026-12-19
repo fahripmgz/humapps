@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { state, isBendahara, posInfo } from '../store.js'
-import { saldo, rp, fTgl, today, bulanIni, statPembangunan, laporanTeks, dihitung, seriBulanan, kategoriKeluar, uraian, namaAkun, POS, WARNA } from '../laporan.js'
+import { saldo, rp, fTgl, today, bulanIni, statPembangunan, laporanTeks, dihitung, seriBulanan, kategoriKeluar, arusBulan, uraian, namaAkun, POS, WARNA } from '../laporan.js'
 import CountUp from '../components/CountUp.vue'
 import Ring from '../components/Ring.vue'
 import Sparkline from '../components/Sparkline.vue'
@@ -15,21 +15,13 @@ const m = bulanIni()
 const total = computed(() => saldo(T()))
 const seri = computed(() => seriBulanan(T(), 6))
 
-const bulanIniStat = computed(() => {
-  const r = { per: {}, i: 0, o: 0, n: 0 }
-  for (const t of T()) {
-    if (!t.tgl.startsWith(m) || t.jenis === 'pindah' || !dihitung(t)) continue
-    const x = (r.per[t.pos] ??= { i: 0, o: 0 })
-    if (t.jenis === 'masuk') { if (t.kategori === 'Saldo awal') continue; x.i += t.jumlah; r.i += t.jumlah; r.n++ }
-    else { x.o += t.jumlah; r.o += t.jumlah }
-  }
-  return r
-})
+// Arus bulan ini: seluruh dana (hero) dan per dana (kartu)
+const bulanIniStat = computed(() => { const a = arusBulan(T(), m); return { i: a.masuk, o: a.keluar, saldoAwal: a.saldoAwal } })
 
 const dana = computed(() => ['ops', 'bang'].map((p) => ({
   p, nama: POS[p], saldo: saldo(T(), (x) => x === p),
   spark: seri.value.map((s) => s[p]),
-  i: bulanIniStat.value.per[p]?.i || 0, o: bulanIniStat.value.per[p]?.o || 0,
+  ...(() => { const a = arusBulan(T(), m, p); return { i: a.masuk, o: a.keluar, sa: a.saldoAwal, pm: a.pindahMasuk, pk: a.pindahKeluar } })(),
   icon: p === 'ops' ? 'heart' : 'build',
   ket: posInfo(p)?.deskripsi || '',
 })))
@@ -57,6 +49,8 @@ const perAkun = computed(() => state.akun.map((a) => {
   return { ...a, t, parts: pos.map((x) => ({ ...x, pct: tp ? (x.v / tp) * 100 : 0 })) }
 }))
 const pending = computed(() => T().filter((t) => t.status === 'menunggu'))
+// Data lama bisa berisi transaksi bertanggal di masa depan: ikut saldo, tapi tidak ikut angka bulan ini
+const masaDepan = computed(() => T().filter((t) => t.tgl > today()))
 const terbaru = computed(() => T().slice(0, 7))
 const jmlTrx = computed(() => T().filter(dihitung).length)
 
@@ -89,6 +83,7 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
           <div class="chips">
             <span class="chip"><Icon n="in" :s="16" />Masuk bulan ini <b class="num">{{ rp(bulanIniStat.i) }}</b></span>
             <span class="chip"><Icon n="out" :s="16" />Keluar bulan ini <b class="num">{{ rp(bulanIniStat.o) }}</b></span>
+            <span v-if="bulanIniStat.saldoAwal" class="chip lite">termasuk saldo awal {{ rp(bulanIniStat.saldoAwal) }}</span>
           </div>
         </div>
         <div class="hero-side">
@@ -111,6 +106,12 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
         <Icon n="arrow" :s="18" />
       </RouterLink>
 
+      <RouterLink v-if="isBendahara() && masaDepan.length" to="/transaksi" class="alert rise">
+        <span class="al-i"><Icon n="calendar" :s="20" /></span>
+        <span><b>{{ masaDepan.length }} transaksi bertanggal setelah hari ini</b><br><span class="mute small">Transaksi ini ikut dihitung di saldo, tetapi tidak di angka bulan ini. Periksa dan ubah tanggalnya (paling atas di Riwayat).</span></span>
+        <Icon n="arrow" :s="18" />
+      </RouterLink>
+
       <!-- Dua dana -->
       <div class="g2">
         <article v-for="(d, i) in dana" :key="d.p" class="fund rise" :class="d.p" :style="{ animationDelay: 80 + i * 70 + 'ms' }">
@@ -123,6 +124,11 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
           <div class="fund-f">
             <span><span class="mute small">Masuk bulan ini</span><b class="num in">+{{ rp(d.i) }}</b></span>
             <span><span class="mute small">Keluar bulan ini</span><b class="num out">−{{ rp(d.o) }}</b></span>
+            <span v-if="d.sa || d.pm || d.pk" class="mute small rinci">
+              <template v-if="d.sa">Termasuk saldo awal {{ rp(d.sa) }}</template><template v-if="d.sa && (d.pm || d.pk)"> · </template>
+              <template v-if="d.pm">pindahan masuk {{ rp(d.pm) }}</template><template v-if="d.pm && d.pk"> · </template>
+              <template v-if="d.pk">pindahan keluar {{ rp(d.pk) }}</template>
+            </span>
           </div>
         </article>
       </div>
@@ -246,6 +252,7 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .chip{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.08);font-size:14px;color:rgba(241,246,244,.85)}
 .chip b{color:#fff}
+.chip.lite{background:none;padding-left:4px;font-size:13px;color:rgba(241,246,244,.65)}
 .split{display:flex;height:12px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.1)}
 .split span{transition:width 1.2s var(--ease)}
 .split-l{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:rgba(241,246,244,.8)}
@@ -279,6 +286,7 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
 .fund.ops .spark{color:var(--ops)}.fund.bang .spark{color:var(--bang)}
 .fund-f{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
 .fund-f>span{display:flex;flex-direction:column}
+.fund-f .rinci{grid-column:1/-1;display:block}
 
 /* Target */
 .goal{display:flex;gap:28px;align-items:center;flex-wrap:wrap;justify-content:center}
