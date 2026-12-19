@@ -134,7 +134,7 @@ async function simpan() {
   </section>
 </template>
 
-<style>
+<style scoped>
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg label{flex-direction:row!important;align-items:center;gap:8px;min-height:46px;padding:0 18px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer;transition:all .2s}
 .seg input{min-height:0!important;accent-color:var(--in)}.seg label:has(input:checked){border-color:var(--ops);background:var(--ops-soft);color:var(--ops)}

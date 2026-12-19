@@ -24,7 +24,7 @@ onBeforeUnmount(() => removeEventListener('keydown', esc))
   </Teleport>
 </template>
 
-<style>
+<style scoped>
 .lb{position:fixed;inset:0;background:rgba(6,12,10,.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;flex-direction:column;z-index:100;padding:16px;animation:lbIn .2s var(--ease)}
 @keyframes lbIn{from{opacity:0}}
 .lb .bar2{display:flex;justify-content:space-between;align-items:center;color:#fff;gap:10px}.lb .bar2 button{background:#fff;color:#000}

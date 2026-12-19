@@ -33,7 +33,7 @@ const fokus = computed(() => aktif.value ?? props.data.length - 1)
   </div>
 </template>
 
-<style>
+<style scoped>
 .trend{display:flex;flex-direction:column;gap:12px}
 .tr-info{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;min-height:24px;font-size:14px}
 .tr-v{display:inline-flex;align-items:center;gap:6px}.dot{width:10px;height:10px;border-radius:3px;display:inline-block}

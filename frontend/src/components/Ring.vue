@@ -20,7 +20,7 @@ const offset = computed(() => C.value * (1 - (siap.value ? Math.max(0, Math.min(
   </div>
 </template>
 
-<style>
+<style scoped>
 .ring{position:relative;flex:none}
 .ring .arc{transition:stroke-dashoffset 1.4s var(--ease)}
 .ring-c{position:absolute;inset:0;display:grid;place-content:center;text-align:center}

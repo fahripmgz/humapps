@@ -44,7 +44,7 @@ async function kirim() {
   </section>
 </template>
 
-<style>
+<style scoped>
 .login-v{max-width:460px;margin:0 auto;padding-top:48px}
 .login-v h2{font-size:30px}.login-v .f{grid-template-columns:1fr}
 </style>

@@ -207,7 +207,7 @@ const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(lapora
   </section>
 </template>
 
-<style>
+<style scoped>
 .dash .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-top:16px}
 .dash .g-wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
 .dash .g-act{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}

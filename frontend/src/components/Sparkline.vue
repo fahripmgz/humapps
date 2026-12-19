@@ -18,6 +18,6 @@ const area = computed(() => `${line.value} L100 32 L0 32 Z`)
   </svg>
 </template>
 
-<style>
+<style scoped>
 .spark{display:block;width:100%;height:48px}
 </style>

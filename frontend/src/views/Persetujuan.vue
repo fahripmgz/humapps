@@ -84,7 +84,7 @@ const info = computed(() => {
   </section>
 </template>
 
-<style>
+<style scoped>
 .small{font-size:13px}
 .cat{width:100%;min-height:40px;padding:6px 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg)}
 </style>

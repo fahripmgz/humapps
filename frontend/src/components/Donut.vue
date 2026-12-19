@@ -46,7 +46,7 @@ const seg = computed(() => {
   </div>
 </template>
 
-<style>
+<style scoped>
 .donut{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
 .d-chart{position:relative;width:180px;height:180px;flex:none;margin:0 auto}
 .d-chart svg{width:100%;height:100%}
