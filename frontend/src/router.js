@@ -14,6 +14,7 @@ import KabarDetail from './views/KabarDetail.vue'
 import KabarForm from './views/KabarForm.vue'
 import ProgramDetail from './views/ProgramDetail.vue'
 import ProgramForm from './views/ProgramForm.vue'
+import Donasi from './views/Donasi.vue'
 
 // Hash history (#/...) supaya berjalan di hosting biasa tanpa pengaturan rewrite
 const router = createRouter({
@@ -21,6 +22,8 @@ const router = createRouter({
   routes: [
     { path: '/', component: Home },
     { path: '/laporan', component: Ringkasan },
+    { path: '/donasi', component: Donasi },
+    { path: '/kabar', redirect: '/kegiatan' },
     { path: '/kegiatan', component: Kabar },
     { path: '/kegiatan/baru', component: KabarForm, meta: { peran: 'bendahara' } },
     { path: '/kegiatan/:id', component: KabarDetail },

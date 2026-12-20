@@ -74,6 +74,9 @@ const tutupInfo = computed(() => {
         </div>
         <h1>{{ p.nama }}</h1>
         <p v-if="p.deskripsi" class="mute">{{ p.deskripsi }}</p>
+        <div v-if="!isBendahara() && p.status === 'aktif'" class="acts">
+          <RouterLink :to="`/donasi?untuk=${p.kode}`" class="btn"><Icon n="heart" :s="17" />Donasi untuk program ini</RouterLink>
+        </div>
         <div v-if="isBendahara()" class="acts">
           <template v-if="p.status === 'aktif'">
             <RouterLink :to="`/catat?pos=${p.kode}`" class="btn"><Icon n="plus" :s="17" />Catat transaksi</RouterLink>

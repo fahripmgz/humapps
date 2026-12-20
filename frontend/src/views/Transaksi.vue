@@ -20,10 +20,12 @@ const total = computed(() => {
 })
 const adaFilter = computed(() => pos.value || jenis.value || bln.value || cari.value)
 function reset() { pos.value = ''; jenis.value = ''; bln.value = ''; cari.value = '' }
+import LaporanTabs from '../components/LaporanTabs.vue'
 </script>
 
 <template>
   <section class="view">
+    <LaporanTabs />
     <div class="head"><div><h2>Riwayat transaksi</h2><p class="mute">Semua pemasukan, pengeluaran, dan perpindahan dana.</p></div></div>
 
     <div class="filters">

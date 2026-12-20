@@ -30,10 +30,12 @@ async function ekspor(jenis) {
   catch (e) { console.error(e); msg.value = 'Gagal membuat file. Coba lagi.' }
   sibuk.value = ''
 }
+import LaporanTabs from '../components/LaporanTabs.vue'
 </script>
 
 <template>
   <section class="view">
+    <LaporanTabs />
     <div class="head">
       <div><h2>Rekap bulanan</h2><p class="mute">Saldo awal, pemasukan, pengeluaran, dan saldo akhir tiap dana.</p></div>
       <label class="pick"><span class="mute small">Bulan</span>

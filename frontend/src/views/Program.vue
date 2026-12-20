@@ -14,7 +14,7 @@ const jml = (s) => kegiatan.value.filter((p) => p.status === s).length
 <template>
   <section class="view">
     <div class="head">
-      <div><h2>Program &amp; kegiatan</h2><p class="mute">Dana untuk kegiatan khusus seperti santunan anak yatim, qurban, atau bantuan bencana. Setiap program punya target, rencana alokasi, dan laporan sendiri.</p></div>
+      <div><h2>Program</h2><p class="mute">Dana untuk kegiatan khusus seperti santunan anak yatim, qurban, atau bantuan bencana. Setiap program punya target, rencana alokasi, dan laporan sendiri.</p></div>
       <RouterLink v-if="isBendahara()" to="/program/baru" class="btn"><Icon n="plus" :s="18" />Buat program</RouterLink>
     </div>
 

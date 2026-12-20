@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { state, muatSesi, muatData, isBendahara } from './store.js'
 import { api } from './api.js'
 import Icon from './components/Icon.vue'
@@ -14,27 +14,39 @@ const menunggu = computed(() => state.trx.filter((t) => t.status === 'menunggu')
 const tampilPersetujuan = computed(() => state.pengaturan.persetujuan || state.trx.some((t) => t.perlu))
 const inisial = computed(() => (state.user?.nama || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())
 
+const isKetua = computed(() => state.user?.peran === 'ketua')
+const pengurus = computed(() => isBendahara() || isKetua.value)
+const LAPORAN = ['/laporan', '/rekap', '/transaksi']
+
+// Menu publik: Beranda · Program · Donasi · Kabar · Laporan (Ringkasan, Rekap, Transaksi ada di sub-menu halaman).
 const menu = computed(() => [
   { to: '/', label: 'Beranda', icon: 'home', exact: true },
-  { to: '/laporan', label: 'Laporan', icon: 'wallet' },
   { to: '/program', label: 'Program', icon: 'hand' },
-  { to: '/rekap', label: 'Rekap', icon: 'chart' },
-  { to: '/transaksi', label: 'Transaksi', icon: 'list' },
-  ...(tampilPersetujuan.value ? [{ to: '/persetujuan', label: 'Persetujuan', icon: 'shield', badge: menunggu.value }] : []),
+  { to: '/donasi', label: 'Donasi', icon: 'heart', primary: !pengurus.value },
+  { to: '/kegiatan', label: 'Kabar', icon: 'image' },
+  { to: '/laporan', label: 'Laporan', icon: 'wallet', grup: LAPORAN },
+  ...(pengurus.value && tampilPersetujuan.value ? [{ to: '/persetujuan', label: 'Persetujuan', icon: 'shield', badge: menunggu.value }] : []),
   ...(isBendahara() ? [{ to: '/catat', label: 'Catat', icon: 'plus', primary: true }, { to: '/pengaturan', label: 'Pengaturan', icon: 'sliders' }] : []),
 ])
 
-// Menu bawah di HP: semua menu, bisa digeser bila tidak muat. Urutan disesuaikan peran.
+// Menu bawah di HP. Publik pas 5 item; pengurus bisa digeser bila tidak muat.
 const menuHp = computed(() => {
   const m = Object.fromEntries(menu.value.map((x) => [x.to, x]))
   const pakai = (to, label) => (m[to] ? { ...m[to], label: label || m[to].label } : null)
   const urut = isBendahara()
-    ? [pakai('/'), pakai('/laporan'), pakai('/catat'), pakai('/transaksi', 'Riwayat'), pakai('/program'), pakai('/rekap'), pakai('/persetujuan'), pakai('/pengaturan', 'Atur')]
-    : state.user?.peran === 'ketua'
-      ? [pakai('/'), pakai('/laporan'), pakai('/persetujuan', 'Setujui'), pakai('/program'), pakai('/transaksi', 'Riwayat'), pakai('/rekap')]
-      : [pakai('/'), pakai('/laporan'), pakai('/program'), pakai('/rekap'), pakai('/transaksi', 'Riwayat'), pakai('/persetujuan')]
+    ? [pakai('/'), pakai('/laporan'), pakai('/catat'), pakai('/program'), pakai('/pengaturan', 'Atur'), pakai('/persetujuan'), pakai('/kegiatan'), pakai('/donasi')]
+    : isKetua.value
+      ? [pakai('/'), pakai('/laporan'), pakai('/persetujuan', 'Setujui'), pakai('/program'), pakai('/kegiatan'), pakai('/donasi')]
+      : [pakai('/'), pakai('/program'), pakai('/donasi'), pakai('/kegiatan'), pakai('/laporan')]
   return urut.filter(Boolean)
 })
+
+const route = useRoute()
+function aktif(m) {
+  const p = route.path
+  if (m.exact) return p === m.to
+  return (m.grup || [m.to]).some((g) => p === g || p.startsWith(g + '/'))
+}
 
 const atas = useGeser(), bawah = useGeser()
 watch(menu, () => nextTick(() => { atas.cek(); bawah.cek() }))
@@ -75,8 +87,7 @@ async function keluar() {
       <div class="tabs-w" :class="{ kiri: atas.kiri.value, kanan: atas.kanan.value }">
         <button v-show="atas.kiri.value" class="arr l" type="button" aria-label="Geser menu ke kiri" @click="atas.geser(-1)"><Icon n="arrow" :s="16" style="transform:rotate(180deg)" /></button>
         <nav :ref="atas.el" class="tabs" aria-label="Menu utama">
-          <RouterLink v-for="m in menu" :key="m.to" :to="m.to" :class="{ cta: m.primary }"
-            :exact-active-class="m.exact ? 'on' : ''" :active-class="m.exact ? '' : 'on'">
+          <RouterLink v-for="m in menu" :key="m.to" :to="m.to" :class="{ cta: m.primary, on: aktif(m) }" active-class="" exact-active-class="">
             <Icon :n="m.icon" :s="17" />{{ m.label }}<b v-if="m.badge" class="badge">{{ m.badge }}</b>
           </RouterLink>
         </nav>
@@ -107,8 +118,7 @@ async function keluar() {
   </main>
 
   <nav :ref="bawah.el" class="tabbar" :class="{ kiri: bawah.kiri.value, kanan: bawah.kanan.value }" aria-label="Menu">
-    <RouterLink v-for="m in menuHp" :key="m.to" :to="m.to" :class="{ cta: m.primary }"
-      :exact-active-class="m.exact ? 'on' : ''" :active-class="m.exact ? '' : 'on'">
+    <RouterLink v-for="m in menuHp" :key="m.to" :to="m.to" :class="{ cta: m.primary, on: aktif(m) }" active-class="" exact-active-class="">
       <span class="tb-i"><Icon :n="m.icon" :s="21" /><b v-if="m.badge" class="badge">{{ m.badge }}</b></span>
       <span>{{ m.label }}</span>
     </RouterLink>

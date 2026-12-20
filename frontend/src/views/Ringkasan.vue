@@ -62,10 +62,12 @@ async function salin() {
   setTimeout(() => { salinMsg.value = '' }, 3500)
 }
 const waLink = computed(() => 'https://wa.me/?text=' + encodeURIComponent(laporanTeks(state)))
+import LaporanTabs from '../components/LaporanTabs.vue'
 </script>
 
 <template>
   <section class="view dash">
+    <LaporanTabs />
     <!-- Kerangka saat memuat -->
     <template v-if="!state.dimuat">
       <div class="skel" style="height:240px"></div>

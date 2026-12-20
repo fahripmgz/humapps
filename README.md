@@ -23,6 +23,8 @@ Aplikasi sederhana untuk mencatat dan melaporkan keluar-masuk dana lembaga (masj
 - **QRIS donasi** diunggah di **Pengaturan → QRIS donasi** (gambar QRIS resmi yang utuh, PNG/JPG maks. 3 MB). QRIS tampil di Beranda pada bagian donasi; jamaah bisa memperbesar dan mengunduhnya. Gambar disimpan hingga 1400 px agar kodenya tetap tajam saat dipindai.
 - Beranda menampilkan slide foto dari kabar kegiatan terbaru di bagian atas. Bila belum ada kabar berfoto, dipakai latar pola geometris.
 - Menu atas dan menu bawah di HP bisa **digeser** bila tidak muat di layar. Di desktop muncul tombol panah, dan menu yang sedang aktif otomatis digeser agar terlihat.
+- **Susunan menu publik:** Beranda · Program · Donasi · Kabar · Laporan. Laporan punya sub-menu Ringkasan, Rekap & unduh, dan Transaksi. Pengurus mendapat tambahan Persetujuan (ketua & bendahara), Catat, dan Pengaturan (bendahara).
+- **Halaman Donasi** (`#/donasi`) berisi QRIS, rekening, konfirmasi WhatsApp, langkah berdonasi, dan program berjalan. Tujuan donasi bisa dipilih, dan tautannya bisa dibagikan, misalnya `#/donasi?untuk=ops`. Setiap program punya tombol "Donasi untuk program ini".
 - Tulis kabar lewat **Beranda → Tulis kabar**, atau dari halaman program supaya langsung terkait ke program itu. Setiap kabar bisa berisi hingga 12 foto, dan foto pertama menjadi sampul.
 - Dashboard keuangan ada di menu **Laporan**.
 
