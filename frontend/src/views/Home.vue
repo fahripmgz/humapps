@@ -10,6 +10,7 @@ import ProgramCard from '../components/ProgramCard.vue'
 import KabarCard from '../components/KabarCard.vue'
 import BarTrend from '../components/BarTrend.vue'
 import Icon from '../components/Icon.vue'
+import Lightbox from '../components/Lightbox.vue'
 
 const s = computed(() => state.pengaturan)
 const m = bulanIni(), tahun = m.slice(0, 4)
@@ -17,7 +18,10 @@ const total = computed(() => saldo(state.trx))
 const program = computed(() => state.pos.filter((p) => p.jenis === 'kegiatan' && p.status === 'aktif'))
 const programSelesai = computed(() => state.pos.filter((p) => p.jenis === 'kegiatan' && p.status === 'ditutup').length)
 const kabar = computed(() => state.kegiatan.filter((k) => k.status === 'terbit' || isBendahara()))
-const logo = computed(() => (s.value.logo ? api.logoUrl(s.value.logo) : ''))
+const logoRusak = ref('')
+const logo = computed(() => (s.value.logo && s.value.logo !== logoRusak.value ? api.logoUrl(s.value.logo) : ''))
+const qris = computed(() => s.value.qris || '')
+const lihatQris = ref(false)
 
 /* ---- Angka ---- */
 const masukBulan = computed(() => { const a = arusBulan(state.trx, m); return a.masuk - a.saldoAwal })
@@ -82,7 +86,7 @@ const waLink = computed(() => `https://wa.me/${wa.value}?text=${encodeURICompone
         </div>
         <div class="hero-in">
           <div class="txt">
-            <img v-if="logo" :src="logo" class="h-logo rise" alt="">
+            <img v-if="logo" :src="logo" class="h-logo rise" alt="" @error="logoRusak = s.logo">
             <span class="eyebrow rise">Assalamu'alaikum, selamat datang di</span>
             <h1 class="rise" style="animation-delay:.06s">{{ s.nama || 'Kas Donasi' }}</h1>
             <p class="tagline rise" style="animation-delay:.12s">{{ s.tagline || 'Laporan keuangan terbuka: setiap rupiah donasi tercatat dan bisa dipantau bersama.' }}</p>
@@ -174,7 +178,7 @@ const waLink = computed(() => `https://wa.me/${wa.value}?text=${encodeURICompone
       </section>
 
       <!-- ============ DONASI ============ -->
-      <section v-if="baris.length || wa || isBendahara()" v-reveal class="donasi">
+      <section v-if="baris.length || wa || qris || isBendahara()" v-reveal class="donasi" :class="{ ada: qris }">
         <div class="dn-kiri">
           <span class="d-i"><Icon n="heart" :s="26" /></span>
           <h2>Salurkan kebaikan Anda</h2>
@@ -183,6 +187,17 @@ const waLink = computed(() => `https://wa.me/${wa.value}?text=${encodeURICompone
             <span class="small op">Bisa untuk:</span>
             <RouterLink v-for="p in program.slice(0, 4)" :key="p.kode" :to="`/program/${p.kode}`" class="chip-p">{{ p.nama }}</RouterLink>
             <RouterLink to="/program/ops" class="chip-p">Operasional</RouterLink>
+          </div>
+        </div>
+        <div v-if="qris" class="qris">
+          <button type="button" class="q-img" aria-label="Perbesar QRIS" @click="lihatQris = true">
+            <img :src="api.qrisUrl(qris)" alt="Kode QRIS untuk donasi" loading="lazy">
+            <span class="zoom"><Icon n="search" :s="16" />Perbesar</span>
+          </button>
+          <div class="q-ket">
+            <b>Scan QRIS</b>
+            <span>Bisa dari semua aplikasi bank & dompet digital (GoPay, OVO, DANA, ShopeePay, m-banking).</span>
+            <a :href="api.qrisUrl(qris, true)" class="btn q-unduh" download><Icon n="download" :s="16" />Unduh QRIS</a>
           </div>
         </div>
         <div class="dn-kanan">
@@ -194,16 +209,18 @@ const waLink = computed(() => `https://wa.me/${wa.value}?text=${encodeURICompone
               </button>
             </li>
           </ul>
-          <p v-else class="op">Informasi rekening belum diisi. <RouterLink to="/pengaturan">Isi di Pengaturan</RouterLink>.</p>
+          <p v-else-if="!qris" class="op">Informasi rekening belum diisi. <RouterLink to="/pengaturan">Isi di Pengaturan</RouterLink>.</p>
           <a v-if="wa" :href="waLink" target="_blank" rel="noopener" class="btn putih wa"><Icon n="share" :s="17" />Konfirmasi donasi lewat WhatsApp</a>
           <span v-if="s.kontak" class="small op">Kontak pengurus: {{ s.kontak }}</span>
         </div>
       </section>
 
+      <Lightbox v-if="lihatQris" judul="QRIS donasi" :bukti="[{ id: qris, tipe: 'img' }]" :url="(v) => api.qrisUrl(v)" @tutup="lihatQris = false" />
+
       <!-- ============ FOOTER ============ -->
       <footer class="foot">
         <div class="f-brand">
-          <img v-if="logo" :src="logo" class="f-logo" alt="">
+          <img v-if="logo" :src="logo" class="f-logo" alt="" @error="logoRusak = s.logo">
           <span v-else class="f-mark"><i></i><i></i></span>
           <div><b>{{ s.nama || 'Kas Donasi' }}</b><span v-if="s.alamat" class="mute">{{ s.alamat }}</span></div>
         </div>
@@ -324,4 +341,17 @@ h1{font-size:clamp(40px,7vw,78px);line-height:1;letter-spacing:-.04em;margin:8px
 .f-links{display:flex;flex-wrap:wrap;gap:6px 18px}
 .f-links a{font-size:14px;font-weight:600;color:var(--mute);text-decoration:none}
 .f-links a:hover{color:var(--ink)}
+/* QRIS */
+.donasi.ada{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+.qris{display:flex;flex-direction:column;align-items:center;gap:12px;width:250px}
+.q-img{position:relative;display:block;min-height:0;width:100%;padding:10px;border-radius:20px;background:#fff;box-shadow:0 18px 40px -18px rgba(0,0,0,.45)}
+.q-img img{display:block;width:100%;height:auto;border-radius:10px}
+.q-img:hover{transform:translateY(-2px)}
+.zoom{position:absolute;right:16px;bottom:16px;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#fff;background:rgba(15,26,23,.78);padding:5px 10px;border-radius:999px}
+.q-ket{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;font-size:13px}
+.q-ket b{font-size:15px}
+.q-ket span{opacity:.85}
+.q-unduh{margin-top:8px;min-height:38px;font-size:13px;background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4)}
+@media(max-width:1100px){.donasi.ada{grid-template-columns:minmax(0,1fr) auto}.donasi.ada .dn-kanan{grid-column:1/-1}}
+@media(max-width:860px){.donasi.ada{grid-template-columns:1fr}.qris{width:min(300px,100%);margin:0 auto}}
 </style>

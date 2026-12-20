@@ -27,5 +27,6 @@ export const api = {
   del: (p) => req('DELETE', p),
   buktiUrl: (id) => `${BASE}/bukti/${encodeURIComponent(id)}`,
   logoUrl: (v) => `${BASE}/logo?v=${encodeURIComponent(v)}`,
+  qrisUrl: (v, unduh = false) => `${BASE}/qris?v=${encodeURIComponent(v)}${unduh ? '&unduh=1' : ''}`,
   fotoUrl: (id) => `${BASE}/foto/${encodeURIComponent(id)}`,
 }

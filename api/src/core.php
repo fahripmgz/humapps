@@ -230,7 +230,7 @@ function migrasi_v3(): void
 function settings(): array
 {
     $out = ['nama' => '', 'target' => 0, 'persetujuan' => false, 'batas' => 0, 'publik' => true,
-            'tagline' => '', 'alamat' => '', 'kontak' => '', 'info_donasi' => '', 'logo' => ''];
+            'tagline' => '', 'alamat' => '', 'kontak' => '', 'info_donasi' => '', 'logo' => '', 'qris' => ''];
     foreach (q('SELECT k, v FROM pengaturan')->fetchAll() as $r) {
         if ($r['k'] === 'db_versi') continue;
         $out[$r['k']] = $r['v'];

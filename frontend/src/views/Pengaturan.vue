@@ -49,19 +49,22 @@ async function simpanPengguna() {
 }
 
 /* Kata sandi sendiri */
-/* Logo */
-const logoMsg = ref({ t: '', ok: false }), logoSibuk = ref(false)
-async function unggahLogo(e) {
+/* Logo & QRIS (gambar lembaga) */
+const LABEL = { logo: 'Logo', qris: 'Gambar QRIS' }
+const gMsg = ref({ logo: { t: '', ok: false }, qris: { t: '', ok: false } }), gSibuk = ref({ logo: false, qris: false })
+async function unggahGambar(jenis, e) {
   const f = e.target.files[0]; e.target.value = ''
   if (!f) return
-  if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { logoMsg.value = { t: 'Gunakan file PNG, JPG, atau WEBP.', ok: false }; return }
-  logoSibuk.value = true
-  try { const fd = new FormData(); fd.append('logo', f); await api.post('/logo', fd); await muatData(); logoMsg.value = { t: 'Logo diperbarui.', ok: true } }
-  catch (err) { logoMsg.value = { t: err.message, ok: false } }
-  logoSibuk.value = false
+  if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { gMsg.value[jenis] = { t: 'Gunakan file PNG, JPG, atau WEBP.', ok: false }; return }
+  if (f.size > 3 * 1024 * 1024) { gMsg.value[jenis] = { t: 'Ukuran file maksimal 3 MB.', ok: false }; return }
+  gSibuk.value[jenis] = true
+  try { const fd = new FormData(); fd.append(jenis, f); await api.post('/' + jenis, fd); await muatData(); gMsg.value[jenis] = { t: LABEL[jenis] + ' diperbarui.', ok: true } }
+  catch (err) { gMsg.value[jenis] = { t: err.message, ok: false } }
+  gSibuk.value[jenis] = false
 }
-async function hapusLogo() {
-  try { await api.del('/logo'); await muatData(); logoMsg.value = { t: 'Logo dihapus.', ok: true } } catch (err) { logoMsg.value = { t: err.message, ok: false } }
+async function hapusGambar(jenis) {
+  if (!confirm(`Hapus ${LABEL[jenis].toLowerCase()}?`)) return
+  try { await api.del('/' + jenis); await muatData(); gMsg.value[jenis] = { t: LABEL[jenis] + ' dihapus.', ok: true } } catch (err) { gMsg.value[jenis] = { t: err.message, ok: false } }
 }
 
 const pw = reactive({ lama: '', baru: '' }), pwMsg = ref({ t: '', ok: false })
@@ -75,7 +78,7 @@ const log = ref([])
 const AKSI = { setup: 'Menyiapkan aplikasi', akun_tambah: 'Menambah akun', akun_ubah: 'Mengubah akun', akun_hapus: 'Menghapus akun',
   trx_tambah: 'Mencatat transaksi', trx_ubah: 'Mengubah transaksi', trx_hapus: 'Menghapus transaksi',
   persetujuan_setuju: 'Menyetujui pengeluaran', persetujuan_tolak: 'Menolak pengeluaran', persetujuan_batal: 'Membatalkan keputusan',
-  pengaturan: 'Mengubah pengaturan', program_tambah: 'Membuat program', program_ubah: 'Mengubah program', program_hapus: 'Menghapus program', program_tutup: 'Menutup program', program_buka: 'Membuka kembali program', kegiatan_tambah: 'Menulis kabar kegiatan', kegiatan_ubah: 'Mengubah kabar kegiatan', kegiatan_hapus: 'Menghapus kabar kegiatan', logo_ubah: 'Mengganti logo', logo_hapus: 'Menghapus logo', pengguna_tambah: 'Menambah pengguna', pengguna_ubah: 'Mengubah pengguna', ganti_password: 'Mengganti kata sandi' }
+  pengaturan: 'Mengubah pengaturan', program_tambah: 'Membuat program', program_ubah: 'Mengubah program', program_hapus: 'Menghapus program', program_tutup: 'Menutup program', program_buka: 'Membuka kembali program', kegiatan_tambah: 'Menulis kabar kegiatan', kegiatan_ubah: 'Mengubah kabar kegiatan', kegiatan_hapus: 'Menghapus kabar kegiatan', logo_ubah: 'Mengganti logo', logo_hapus: 'Menghapus logo', qris_ubah: 'Mengganti QRIS', qris_hapus: 'Menghapus QRIS', pengguna_tambah: 'Menambah pengguna', pengguna_ubah: 'Mengubah pengguna', ganti_password: 'Mengganti kata sandi' }
 async function muatLog() { try { log.value = await api.get('/log') } catch { /* abaikan */ } }
 
 onMounted(() => { muatPengguna(); muatLog() })
@@ -91,10 +94,25 @@ onMounted(() => { muatPengguna(); muatLog() })
         <Icon v-else n="image" :s="28" />
       </span>
       <div class="acts" style="margin:0">
-        <label class="btn" :class="{ dis: logoSibuk }"><Icon n="image" :s="16" />{{ logoSibuk ? 'Mengunggah…' : state.pengaturan.logo ? 'Ganti logo' : 'Unggah logo' }}
-          <input type="file" accept="image/png,image/jpeg,image/webp" class="sr" :disabled="logoSibuk" @change="unggahLogo"></label>
-        <button v-if="state.pengaturan.logo" class="ghost" type="button" @click="hapusLogo">Hapus logo</button>
-        <span class="msg" :class="logoMsg.ok ? 'ok' : 'err'">{{ logoMsg.t }}</span>
+        <label class="btn" :class="{ dis: gSibuk.logo }"><Icon n="image" :s="16" />{{ gSibuk.logo ? 'Mengunggah…' : state.pengaturan.logo ? 'Ganti logo' : 'Unggah logo' }}
+          <input type="file" accept="image/png,image/jpeg,image/webp" class="sr" :disabled="gSibuk.logo" @change="unggahGambar('logo', $event)"></label>
+        <button v-if="state.pengaturan.logo" class="ghost" type="button" @click="hapusGambar('logo')">Hapus logo</button>
+        <span class="msg" :class="gMsg.logo.ok ? 'ok' : 'err'">{{ gMsg.logo.t }}</span>
+      </div>
+    </div>
+
+    <h2>QRIS donasi</h2>
+    <p class="mute">Tampil di Beranda pada bagian donasi. Jamaah bisa memperbesar dan mengunduhnya untuk dipindai dari aplikasi bank atau dompet digital. Unggah gambar QRIS resmi yang utuh dan tajam (PNG atau JPG, maks. 3 MB).</p>
+    <div class="logo-box">
+      <span class="lp qp" :class="{ kosong: !state.pengaturan.qris }">
+        <img v-if="state.pengaturan.qris" :src="api.qrisUrl(state.pengaturan.qris)" alt="QRIS saat ini">
+        <Icon v-else n="grid" :s="28" />
+      </span>
+      <div class="acts" style="margin:0">
+        <label class="btn" :class="{ dis: gSibuk.qris }"><Icon n="image" :s="16" />{{ gSibuk.qris ? 'Mengunggah…' : state.pengaturan.qris ? 'Ganti QRIS' : 'Unggah QRIS' }}
+          <input type="file" accept="image/png,image/jpeg,image/webp" class="sr" :disabled="gSibuk.qris" @change="unggahGambar('qris', $event)"></label>
+        <button v-if="state.pengaturan.qris" class="ghost" type="button" @click="hapusGambar('qris')">Hapus QRIS</button>
+        <span class="msg" :class="gMsg.qris.ok ? 'ok' : 'err'">{{ gMsg.qris.t }}</span>
       </div>
     </div>
 
@@ -176,6 +194,8 @@ onMounted(() => { muatPengguna(); muatLog() })
 </template>
 
 <style scoped>
+.qp{width:96px!important;height:128px!important;border-radius:14px!important}
+.qp img{object-fit:contain}
 .logo-box{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:18px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);margin-top:12px}
 .lp{width:88px;height:88px;border-radius:20px;display:grid;place-items:center;background:repeating-conic-gradient(var(--surface-2) 0 25%,var(--surface) 0 50%) 0 0/16px 16px;border:1px solid var(--line);overflow:hidden;flex:none}
 .lp img{width:100%;height:100%;object-fit:contain}

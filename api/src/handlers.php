@@ -752,17 +752,32 @@ function h_foto_lihat(int $id): void
 /* ---------------- Logo lembaga ---------------- */
 
 /** Simpan logo: diperkecil ke sisi terpanjang 512 px, transparansi PNG/WEBP dipertahankan (disimpan sebagai PNG). */
-function simpan_logo(array $f): string
+/* ---------------- Gambar lembaga: logo & QRIS ---------------- */
+
+/** logo: diperkecil ke 512 px (PNG, transparansi tetap). qris: maks. 1400 px agar kode tetap tajam saat dipindai. */
+const GAMBAR_LEMBAGA = [
+    'logo' => ['maks' => 512,  'label' => 'Logo'],
+    'qris' => ['maks' => 1400, 'label' => 'Gambar QRIS'],
+];
+
+function simpan_gambar_lembaga(array $f, string $jenis): string
 {
     $dir = upload_dir();
-    $base = 'logo-' . bin2hex(random_bytes(6));
+    $base = $jenis . '-' . bin2hex(random_bytes(6));
+    $maks = GAMBAR_LEMBAGA[$jenis]['maks'];
     if (function_exists('imagecreatefromstring') && $f['mime'] !== 'image/gif') {
         $img = @imagecreatefromstring((string)file_get_contents($f['tmp']));
         if ($img) {
             $w = imagesx($img); $h = imagesy($img);
-            $s = min(1, 512 / max($w, $h));
+            $s = min(1, $maks / max($w, $h));
             $nw = max(1, (int)round($w * $s)); $nh = max(1, (int)round($h * $s));
             $dst = imagecreatetruecolor($nw, $nh);
+            // Foto JPG (mis. hasil potret QRIS) tetap JPG agar ukurannya kecil; sisanya PNG dengan transparansi.
+            if ($jenis === 'qris' && $f['mime'] === 'image/jpeg') {
+                imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                imagejpeg($dst, "$dir/$base.jpg", 92);
+                return "$base.jpg";
+            }
             imagealphablending($dst, false);
             imagesavealpha($dst, true);
             imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
@@ -772,45 +787,50 @@ function simpan_logo(array $f): string
         }
     }
     $file = $base . '.' . MIME_BUKTI[$f['mime']];
-    if (!move_uploaded_file($f['tmp'], "$dir/$file") && !copy($f['tmp'], "$dir/$file")) throw new HttpError(500, 'Logo tidak bisa disimpan.');
+    if (!move_uploaded_file($f['tmp'], "$dir/$file") && !copy($f['tmp'], "$dir/$file")) throw new HttpError(500, GAMBAR_LEMBAGA[$jenis]['label'] . ' tidak bisa disimpan.');
     return $file;
 }
 
-function h_logo_unggah(): array
+function h_gambar_unggah(string $jenis): array
 {
     require_role('bendahara');
-    $files = cek_upload('logo', true, 1);
-    if (!$files) throw new HttpError(422, 'Pilih file logo (PNG, JPG, atau WEBP).');
-    if ($files[0]['size'] > 3 * 1024 * 1024) throw new HttpError(422, 'Ukuran logo maksimal 3 MB.');
-    $lama = settings()['logo'];
-    $baru = simpan_logo($files[0]);
-    q("REPLACE INTO pengaturan (k, v) VALUES ('logo', ?)", [$baru]);
+    $label = GAMBAR_LEMBAGA[$jenis]['label'];
+    $files = cek_upload($jenis, true, 1);
+    if (!$files) throw new HttpError(422, "Pilih file " . strtolower($label) . " (PNG, JPG, atau WEBP).");
+    if ($files[0]['size'] > 3 * 1024 * 1024) throw new HttpError(422, "Ukuran $label maksimal 3 MB.");
+    $lama = settings()[$jenis];
+    $baru = simpan_gambar_lembaga($files[0], $jenis);
+    q('REPLACE INTO pengaturan (k, v) VALUES (?, ?)', [$jenis, $baru]);
     if ($lama) @unlink(upload_dir() . '/' . basename($lama));
-    catat_log('logo_ubah');
+    catat_log($jenis . '_ubah');
     return settings();
 }
 
-function h_logo_hapus(): array
+function h_gambar_hapus(string $jenis): array
 {
     require_role('bendahara');
-    $lama = settings()['logo'];
-    q("REPLACE INTO pengaturan (k, v) VALUES ('logo', '')");
+    $lama = settings()[$jenis];
+    q("REPLACE INTO pengaturan (k, v) VALUES (?, '')", [$jenis]);
     if ($lama) @unlink(upload_dir() . '/' . basename($lama));
-    catat_log('logo_hapus');
+    catat_log($jenis . '_hapus');
     return settings();
 }
 
-/** Logo bersifat publik (identitas lembaga), juga saat laporan tidak dibuka untuk publik. */
-function h_logo(): void
+/** Logo & QRIS bersifat publik (identitas dan cara berdonasi), juga saat laporan tidak dibuka untuk publik. */
+function h_gambar(string $jenis): void
 {
-    $file = settings()['logo'];
+    $file = settings()[$jenis];
     $path = $file ? upload_dir() . '/' . basename($file) : null;
-    if (!$path || !is_file($path)) throw new HttpError(404, 'Logo belum diatur.');
+    if (!$path || !is_file($path)) throw new HttpError(404, GAMBAR_LEMBAGA[$jenis]['label'] . ' belum diatur.');
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
-    if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], true)) throw new HttpError(404, 'Logo tidak valid.');
+    if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], true)) throw new HttpError(404, 'Gambar tidak valid.');
     header('Content-Type: ' . $mime);
     header('Content-Length: ' . filesize($path));
     header('Cache-Control: public, max-age=31536000, immutable');
     header('X-Content-Type-Options: nosniff');
+    if (isset($_GET['unduh'])) {
+        $nama = preg_replace('/[^A-Za-z0-9]+/', '-', settings()['nama'] ?: 'lembaga');
+        header('Content-Disposition: attachment; filename="' . strtoupper($jenis) . '-' . trim($nama, '-') . '.' . pathinfo($path, PATHINFO_EXTENSION) . '"');
+    }
     readfile($path);
 }

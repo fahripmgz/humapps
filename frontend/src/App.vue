@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { state, muatSesi, muatData, isBendahara } from './store.js'
 import { api } from './api.js'
@@ -40,7 +40,8 @@ const atas = useGeser(), bawah = useGeser()
 watch(menu, () => nextTick(() => { atas.cek(); bawah.cek() }))
 
 // Logo lembaga: header, ikon tab browser
-const logoUrl = computed(() => (state.pengaturan.logo ? api.logoUrl(state.pengaturan.logo) : ''))
+const logoRusak = ref('')
+const logoUrl = computed(() => (state.pengaturan.logo && state.pengaturan.logo !== logoRusak.value ? api.logoUrl(state.pengaturan.logo) : ''))
 watch(logoUrl, (u) => {
   let l = document.querySelector('link[rel="icon"]')
   if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l) }
@@ -67,7 +68,7 @@ async function keluar() {
   <header class="hdr">
     <div class="wrap hdr-in">
       <RouterLink to="/" class="brand">
-        <img v-if="logoUrl" :src="logoUrl" class="logo" alt="">
+        <img v-if="logoUrl" :src="logoUrl" class="logo" alt="" @error="logoRusak = state.pengaturan.logo">
         <span v-else class="mark" aria-hidden="true"><i></i><i></i></span>
         <span class="brand-t"><b>{{ state.pengaturan.nama || 'Kas Donasi' }}</b><small>Laporan keuangan terbuka</small></span>
       </RouterLink>
